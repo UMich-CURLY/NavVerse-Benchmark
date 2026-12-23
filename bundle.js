@@ -28692,7 +28692,7 @@ var NavVerseSite = (() => {
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "hero-event", children: [
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "December 23, 2026" }),
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "NavVerse v1.1 and Test500" }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "Test500 brings improved visual quality in the new scenes and higher-quality tasks. Qwen4-35B-A3B joins the v1.1 leaderboard." }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "Test500 brings improved visual quality in the new scenes and higher-quality tasks. GPT-6.3 Astra and Qwen4-35B-A3B join the v1.1 leaderboard." }),
               /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
                 /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", { href: "./leaderboard.html", children: "See the results" }),
                 " \xB7 ",
