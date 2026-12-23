@@ -1,9 +1,9 @@
-description: Oracle waypoint benchmark on the mini test split.
+description: Oracle waypoint benchmark on Test500.
 launcher:
   conda_env: navverse
 arguments:
   backend: isaac
-  episode_labels: mini_test
+  episode_labels: benchmark500
   agent: Oracle
   headless: true
   agent_vram_gb: 1

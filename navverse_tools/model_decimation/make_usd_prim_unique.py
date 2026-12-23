@@ -1,7 +1,6 @@
 # Usage: python make_usd_prim_unique.py --input_folder /path/to/folder
 
 ## Author: Po-Hsun Chang
-## Contact: pohsun@umich.edu
 
 import os
 import random

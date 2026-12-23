@@ -1,5 +1,7 @@
 from pathlib import Path
+import hashlib
 import re
+import tempfile
 from isaaclab.envs import ManagerBasedRLEnv
 from isaaclab.terrains import TerrainImporter
 from navverse.measures import add_measurement
@@ -45,6 +47,9 @@ MISSING_COLLISION_SUBTREES = object()
 DEFAULT_PHYSICAL_COLLISION_SUBTREES = {
     "vcp": ("city", "RoadObjects", "store", "Objaverse"),
 }
+GR_PEOPLE_SCENE_TYPES = frozenset({"grCommercial", "grHome"})
+GR_PEOPLE_OVERLAY_VERSION = "v2"
+GR_VERIFIED_PERSON_MODELS = frozenset({"model_1218d19b51c5210aac62d050ab26207d_0"})
 
 
 def _config_value(config, *keys, default=None):
@@ -70,9 +75,98 @@ def load_scene(env_cfg, args, episode):
     if scene_path == "generator":
         env_cfg.load_generator()
     else:
-        usd_path = str(Path(args.scene_folder) / scene_path)
+        source_usd_path = Path(args.scene_folder) / scene_path
+        usd_path, hidden_people = _gr_people_overlay_path(
+            source_usd_path,
+            episode.get("scene_type"),
+            verified_people=episode.get("episode_protocol") == "episode-quality-v3",
+        )
+        if hidden_people:
+            print(f"[INFO] Hiding GR people through pre-spawn USD overlay: {source_usd_path}")
         print(f"[DEBUG] Loading USD from {usd_path}")
         env_cfg.load_usd(usd_path)
+
+
+def _is_gr_person_like_other(prim, bbox_cache):
+    box = bbox_cache.ComputeWorldBound(prim).ComputeAlignedBox()
+    lower, upper = box.GetMin(), box.GetMax()
+    extent = np.asarray([upper[index] - lower[index] for index in range(3)], dtype=np.float64)
+    if not np.isfinite(extent).all():
+        return False
+    horizontal_extent = float(max(extent[0], extent[1]))
+    vertical_extent = float(extent[2])
+    return (
+        1.0 <= vertical_extent <= 2.5
+        and 0.2 <= horizontal_extent <= 1.2
+        and vertical_extent / horizontal_extent >= 1.3
+    )
+
+
+def _gr_people_paths(source_stage, *, verified_people=False):
+    root_prim = source_stage.GetDefaultPrim()
+    if not root_prim.IsValid():
+        return []
+    furnishings = source_stage.GetPrimAtPath(root_prim.GetPath().AppendPath("Meshes/Furnitures"))
+    if not furnishings.IsValid():
+        return []
+
+    person_names = {"person", "people", "human", "humans"}
+    paths = {
+        child.GetPath()
+        for child in furnishings.GetChildren()
+        if child.GetName().lower() in person_names
+    }
+    other_prim = furnishings.GetChild("other")
+    if other_prim.IsValid():
+        bbox_cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_])
+        paths.update(
+            child.GetPath()
+            for child in other_prim.GetChildren()
+            if (verified_people and child.GetName() in GR_VERIFIED_PERSON_MODELS)
+            or _is_gr_person_like_other(child, bbox_cache)
+        )
+    return sorted(paths)
+
+
+def _gr_people_overlay_path(usd_path, scene_type, *, verified_people=False):
+    source_path = Path(usd_path).expanduser().resolve()
+    if scene_type not in GR_PEOPLE_SCENE_TYPES:
+        return str(source_path), False
+
+    source_stage = Usd.Stage.Open(str(source_path))
+    people_paths = _gr_people_paths(source_stage, verified_people=verified_people)
+    if not people_paths:
+        return str(source_path), False
+
+    source_stat = source_path.stat()
+    version = "v3" if verified_people else GR_PEOPLE_OVERLAY_VERSION
+    cache_key = hashlib.sha256(
+        f"{version}:{source_path}:{source_stat.st_mtime_ns}".encode()
+    ).hexdigest()
+    cache_dir = Path(tempfile.gettempdir()) / "navverse_gr_people_overlays"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    overlay_path = cache_dir / f"{cache_key}.usda"
+    if overlay_path.exists():
+        return str(overlay_path), True
+
+    with tempfile.NamedTemporaryFile(dir=cache_dir, suffix=".usda", delete=False) as temporary_file:
+        temporary_path = Path(temporary_file.name)
+    temporary_path.unlink()
+    try:
+        overlay_layer = Sdf.Layer.CreateNew(str(temporary_path))
+        overlay_layer.subLayerPaths.append(str(source_path))
+        source_default_prim = source_stage.GetDefaultPrim()
+        if source_default_prim.IsValid():
+            overlay_layer.defaultPrim = source_default_prim.GetName()
+        overlay_layer.Save()
+        overlay_stage = Usd.Stage.Open(str(temporary_path))
+        for people_path in people_paths:
+            overlay_stage.OverridePrim(people_path).SetActive(False)
+        overlay_stage.GetRootLayer().Save()
+        os.replace(temporary_path, overlay_path)
+    finally:
+        temporary_path.unlink(missing_ok=True)
+    return str(overlay_path), True
 
 
 def disable_embedded_scene_lighting(stage, scene_root_path="/World/ground/terrain"):
@@ -134,7 +228,19 @@ def configure_legacy_runtime_lighting(stage, scene_folder):
     return str(sky.GetPath())
 
 
-def set_robot_pose(env_cfg, episode, robot=None):
+def reset_robot_joints(robot, env_ids=None):
+    with torch.inference_mode():
+        if hasattr(robot.data, "default_joint_pos"):
+            indices = slice(None) if env_ids is None else env_ids
+            joint_pos = robot.data.default_joint_pos[indices].clone()
+            joint_vel = torch.zeros_like(joint_pos)
+            robot.write_joint_state_to_sim(joint_pos, joint_vel, env_ids=env_ids)
+            robot.set_joint_position_target(joint_pos, env_ids=env_ids)
+            robot.set_joint_velocity_target(joint_vel, env_ids=env_ids)
+        robot.write_data_to_sim()
+
+
+def set_robot_pose(env_cfg, episode, robot=None, env_ids=None):
     pos = list(episode["start_position"])
     spawn_height = getattr(env_cfg, "robot_spawn_height", 0.6)
     if getattr(env_cfg, "use_episode_robot_spawn_height", True):
@@ -145,15 +251,15 @@ def set_robot_pose(env_cfg, episode, robot=None):
     env_cfg.scene.robot.init_state.rot = rot
     if robot is not None:
         with torch.inference_mode():
-            robot_root_state = robot.data.default_root_state.clone()
+            indices = slice(None) if env_ids is None else env_ids
+            robot_root_state = robot.data.default_root_state[indices].clone()
             robot_root_state[:, 0:3] = torch.tensor(pos, device=robot.device, dtype=robot_root_state.dtype)
             robot_root_state[:, 3:7] = torch.tensor(rot, device=robot.device, dtype=robot_root_state.dtype)
             robot_root_state[:, 7:] = 0.
             if getattr(env_cfg, "control_mode", None) == "kinematic_displacement" and hasattr(robot, "write_root_pose_to_sim"):
-                robot.write_root_pose_to_sim(robot_root_state[:, :7])
+                robot.write_root_pose_to_sim(robot_root_state[:, :7], env_ids=env_ids)
             else:
-                robot.write_root_state_to_sim(robot_root_state)
-            # robot.reset()
+                robot.write_root_state_to_sim(robot_root_state, env_ids=env_ids)
             robot.write_data_to_sim()
 
 class VLNEnvWrapper:
@@ -191,7 +297,6 @@ class VLNEnvWrapper:
                 "Success",
                 "SoftSuccess",
                 "SPL",
-                "SoftSPL",
                 "OracleNavigationError",
                 "OracleSuccess",
                 "SimDuration",
@@ -254,6 +359,8 @@ class VLNEnvWrapper:
             raise ValueError("low_level_type='rsl_rl' requires a low_level_policy")
 
         self.is_stop_called = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
+        self.held_envs = {}  # environment index -> the state its robot is put back to after every step
+        self.warming_envs = {}  # environment index -> settling steps left before its episode starts
 
         self.measure_manager = None
         self.termination_states = {
@@ -848,18 +955,21 @@ class VLNEnvWrapper:
             return robot.data.body_state_w[:, self._tidybot_base_body_idx, :7]
         return robot.data.root_state_w[:, :7]
 
-    def get_body_pose(self):
+    def get_body_pose(self, env_index=0):
         pose_state = self._pose_state_w()
-        pos_robot = pose_state[0, 0:3].cpu().numpy().astype(np.float32)
-        quat_robot = pose_state[0, 3:7].cpu().numpy().astype(np.float32) # wxyz
+        pos_robot = pose_state[env_index, 0:3].cpu().numpy().astype(np.float32)
+        quat_robot = pose_state[env_index, 3:7].cpu().numpy().astype(np.float32) # wxyz
         quat_robot = np.concatenate([quat_robot[1:],quat_robot[:1]])
         return pos_robot, quat_robot
 
-    def get_cam_pose(self):
+    def get_velocity_command(self, env_index=0):
+        return self.scene["robot"].velocity_command[env_index]
+
+    def get_cam_pose(self, env_index=0):
         manager_env = self.manager_env
         pose_state = self._pose_state_w()
-        pos_robot = pose_state[0, 0:3].cpu().numpy().astype(np.float32)
-        quat_robot = pose_state[0, 3:7].cpu().numpy().astype(np.float32) # wxyz
+        pos_robot = pose_state[env_index, 0:3].cpu().numpy().astype(np.float32)
+        quat_robot = pose_state[env_index, 3:7].cpu().numpy().astype(np.float32) # wxyz
         quat_robot = R.from_quat(np.concatenate([quat_robot[1:],quat_robot[:1]]))
         # transform from robot to camera
         pos_cam_body = manager_env.scene["pov_camera"].cfg.offset.pos
@@ -956,10 +1066,12 @@ class VLNEnvWrapper:
         except Exception as exc:
             print(f"[ENV] UI event pump failed during reset: {exc}")
 
-    def reset(self, episode=None, warmup_steps=0) -> tuple[torch.Tensor, dict]:
+    def reset(self, episode=None, warmup_steps=0, episodes=None) -> tuple[torch.Tensor, dict]:
         """Reset the environment."""
         zero_cmd = torch.tensor([0., 0., 0.], device=self.args.device)
         self._reset_low_level_policy_state()
+        self.held_envs.clear()
+        self.warming_envs.clear()
         if episode is not None:
             self.episode = episode
         else:
@@ -1035,10 +1147,15 @@ class VLNEnvWrapper:
         robot_episode = self.terrain_eval.configure_episode(
             self.scene.stage, episode, self.manager_env.cfg
         )
-        set_robot_pose(self.manager_env.cfg, robot_episode, robot)
+        set_robot_pose(self.manager_env.cfg, robot_episode)
         self.navmesh_interface = self._load_navmesh_for_current_scene()
         if collider:
             self._configure_navmesh_boundary_collision(self.episode.get("scene_type"))
+
+        protocol = getattr(self.args, "episode_protocol", None)
+        if (scene_changed or settings_changed) and protocol and protocol.get("version") == "episode-quality-v3":
+            self.sim.reset(soft=False)
+            print("[ENV] Rebuilt native physics after scene configuration", flush=True)
 
         # reset termination states
         self.reset_termination_states([*range(self.num_envs)])
@@ -1049,22 +1166,42 @@ class VLNEnvWrapper:
         self._pump_ui_events_if_available()
         obs, infos = self.env.reset()
         self._pump_ui_events_if_available()
+        reset_robot_joints(robot)
+        if episodes is None:
+            set_robot_pose(self.manager_env.cfg, robot_episode, robot)
+        else:
+            if len(episodes) != self.num_envs:
+                raise ValueError("Each robot slot needs its own reset episode")
+            for env_index, slot_episode in enumerate(episodes):
+                env_ids = torch.tensor([env_index], device=self.device)
+                set_robot_pose(self.manager_env.cfg, slot_episode, robot, env_ids=env_ids)
         self._reset_low_level_policy_state()
         self.reset_tidybot_arm_pose()
         self.reset_tidybot_base_pose()
-        self.obs = obs
+        self.obs = self.manager_env.observation_manager.compute()
         for i in range(self.num_envs):
             self.set_stop_called(i, False)
 
-        for i in range(warmup_steps+1):
+        self.initialization_diagnostics = []
+        self.initialization_failed = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
+        for i in range(warmup_steps):
             if i==0:
                 print("Resetting environment...")
             elif i%10==0:
                 print(f"Warmup {i} / {warmup_steps}...")
             env_action = self._command_to_env_action(zero_cmd)
-            obs, _, _, infos = self._step_low_level_env(env_action)
+            obs, _, low_level_done, infos = self._step_low_level_env(env_action)
             self.obs = obs
             self.low_level_action = env_action
+            root_state = robot.data.root_state_w.detach().clone()
+            self.initialization_failed |= self._invalid_initialization(root_state, low_level_done)
+            self.initialization_diagnostics.append({
+                "step": i + 1,
+                "root_state": root_state.cpu().tolist(),
+                "joint_pos": robot.data.joint_pos.detach().cpu().tolist(),
+                "joint_vel": robot.data.joint_vel.detach().cpu().tolist(),
+                "invalid": self.initialization_failed.cpu().tolist(),
+            })
             if i==0:
                 print(f"[INFO] Scene loading completed in {time.perf_counter() - scene_load_start_time:.2f}s for {self.episode['path']}")
                 self._pump_ui_events_if_available()
@@ -1077,6 +1214,10 @@ class VLNEnvWrapper:
         measurements = self.measure_manager.get_measurements()
         measurements.update(self.terrain_eval.measurements())
         infos["measurements"] = measurements
+        # Low-level extras can retain the previous episode's termination.
+        infos.pop("terminations", None)
+        if self.initialization_failed.any():
+            infos["terminations"] = {"termination_reason": "initialization_failed"}
         if self.last_tidybot_arm_result is not None:
             infos["tidybot_arm"] = self.last_tidybot_arm_result
 
@@ -1084,6 +1225,76 @@ class VLNEnvWrapper:
         high_level_obs = self._get_high_level_obs(self.obs)
         return high_level_obs, infos
     
+    def _invalid_initialization(self, root_state, low_level_done):
+        up_z = 1.0 - 2.0 * (root_state[:, 4] ** 2 + root_state[:, 5] ** 2)
+        tilt = torch.acos(up_z.clamp(-1.0, 1.0))
+        invalid = ~torch.isfinite(root_state).all(dim=1) | (tilt > np.pi / 4)
+        return invalid | torch.as_tensor(low_level_done, device=self.device).bool()
+
+    def start_env_episode(self, env_index, episode, warmup_steps):
+        """Put one robot at the start of another episode of the loaded scene; the next steps let it settle."""
+        robot = self.scene["robot"]
+        env_ids = torch.tensor([env_index], device=self.device)
+        self.held_envs.pop(env_index, None)
+        self.manager_env._reset_idx(env_ids)
+        reset_robot_joints(robot, env_ids=env_ids)
+        set_robot_pose(self.manager_env.cfg, episode, robot, env_ids=env_ids)
+        policy_owner = getattr(self.low_level_policy, "__self__", None)
+        if policy_owner is not None and hasattr(policy_owner, "reset"):
+            dones = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
+            dones[env_index] = True
+            policy_owner.reset(dones)
+        policy_obs = self.obs["policy"].clone()
+        policy_obs[env_index] = self.manager_env.observation_manager.compute()["policy"][env_index]
+        self.obs["policy"] = policy_obs
+        self.reset_termination_states([env_index])
+        self.set_stop_called(env_index, False)
+        self.initialization_failed[env_index] = False
+        self.warming_envs[env_index] = int(warmup_steps)
+
+    def hold_envs(self, env_indices):
+        """Freeze these robots, and only these, until the next call.
+
+        The physics scene can only step as a whole. A held robot is therefore put back after each step to
+        the state it had when the hold began, and its episode clock, measures and terminations stand still.
+        """
+        self.held_envs = {
+            index: self.held_envs[index] if index in self.held_envs else self._env_state(index)
+            for index in sorted(env_indices)
+        }
+
+    def _env_state(self, index):
+        data = self.scene["robot"].data
+        return {
+            "root_state": data.root_state_w[index].clone(),
+            "joint_pos": data.joint_pos[index].clone(),
+            "joint_vel": data.joint_vel[index].clone(),
+            "policy_obs": self.obs["policy"][index].clone(),
+            "termination": {
+                key: list(value[index]) if isinstance(value, list) else value[index].clone()
+                for key, value in self.termination_states.items()
+            },
+        }
+
+    def _restore_held_envs(self):
+        if not self.held_envs:
+            return
+        robot = self.scene["robot"]
+        states = list(self.held_envs.values())
+        env_ids = torch.tensor(list(self.held_envs), device=self.device)
+
+        def stacked(key):
+            return torch.stack([state[key] for state in states])
+
+        robot.write_root_state_to_sim(stacked("root_state"), env_ids=env_ids)
+        robot.write_joint_state_to_sim(stacked("joint_pos"), stacked("joint_vel"), env_ids=env_ids)
+        policy_obs = self.obs["policy"].clone()
+        policy_obs[env_ids] = stacked("policy_obs")
+        self.obs["policy"] = policy_obs
+        for index, state in self.held_envs.items():
+            for key, value in state["termination"].items():
+                self.termination_states[key][index] = list(value) if isinstance(value, list) else value
+
     def reset_termination_states(self, reset_env_ids):
         for env_id in reset_env_ids:
             for key in self.termination_states.keys():
@@ -1567,7 +1778,8 @@ class VLNEnvWrapper:
     def _navmesh_settings_for_episode(self):
         try:
             task_config_path = resolve_task_config_path(
-                getattr(self.args, "tg_config_path", None),
+                self.episode.get("config") if getattr(self.args, "episode_protocol", None)
+                else getattr(self.args, "tg_config_path", None),
                 scene_id=self.episode.get("scene_id"),
                 scene_type=self.episode.get("scene_type"),
             )
@@ -1580,7 +1792,8 @@ class VLNEnvWrapper:
     def _navmesh_preprocess_config_for_episode(self):
         try:
             task_config_path = resolve_task_config_path(
-                getattr(self.args, "tg_config_path", None),
+                self.episode.get("config") if getattr(self.args, "episode_protocol", None)
+                else getattr(self.args, "tg_config_path", None),
                 scene_id=self.episode.get("scene_id"),
                 scene_type=self.episode.get("scene_type"),
             )
@@ -1901,6 +2114,16 @@ class VLNEnvWrapper:
         
         """
 
+        if getattr(self, "episode_views", None) is not None:
+            return self._step_episode_views(action)
+
+        if self.initialization_failed.any() or self.is_stop_called.any():
+            reason = "initialization_failed" if self.initialization_failed.any() else "stop_called"
+            info = {"terminations": {"termination_reason": reason},
+                    "measurements": self.measure_manager.get_measurements()}
+            self._refresh_stop_terminal_measurements(info)
+            return self._get_high_level_obs(self.obs), torch.zeros(self.num_envs, device=self.device), True, info
+
         profile_total_start = time.perf_counter()
 
         profile_start = time.perf_counter()
@@ -1969,7 +2192,7 @@ class VLNEnvWrapper:
                     if not hasattr(self, 'print_termination_reason') or self.print_termination_reason != print_termination_reason:
                         self.print_termination_reason = print_termination_reason
                         print(f"Episode {self.episode['episode_label']} terminated due to {termination_reason}")
-                        print("Measures: ", ", ".join([f"{k}={v:.2f}" for k, v in info["measurements"].items()]))
+                        print("Measures: ", ", ".join(f"{k}=N/A" if v is None else f"{k}={v:.2f}" for k, v in info["measurements"].items()))
                 else:
                     if "terminations" in info:
                         del info["terminations"]
@@ -1992,6 +2215,98 @@ class VLNEnvWrapper:
         self._profile_summary()
         return high_level_obs, reward, done, info
 
+    def _episode_view_info(self, view):
+        measurements = view.measure_manager.get_measurements()
+        measurements.update(self.terrain_eval.measurements())
+        info = {"measurements": measurements}
+        if view.termination_reason is not None:
+            info["terminations"] = {"termination_reason": view.termination_reason}
+        return info
+
+    def _episode_views_info(self):
+        return {"per_env": [self._episode_view_info(view) for view in self.episode_views]}
+
+    def _settle_warming_envs(self, low_level_done):
+        invalid = self._invalid_initialization(self.scene["robot"].data.root_state_w, low_level_done)
+        for index in self.warming_envs:
+            self.initialization_failed[index] |= invalid[index]
+            self.warming_envs[index] -= 1
+
+    def _finish_requested_views(self):
+        for view in self.episode_views:
+            self._finish_requested_view(view)
+
+    def _finish_requested_view(self, view):
+        if not view.active:
+            return
+        index = view.env_index
+        if self.initialization_failed[index]:
+            view.finish("initialization_failed")
+        elif self.is_stop_called[index]:
+            view.refresh_stop_measures()
+            view.finish("stop_called")
+
+    def _update_episode_views(self, low_level_done):
+        terminated = None if self.args.disable_termination else self.termination_manager.compute()
+        for view in self.episode_views:
+            if not view.active or view.env_index in self.held_envs:
+                continue
+            index = view.env_index
+            reason = None
+            if terminated is not None and bool(terminated[index]):
+                terms = self.termination_manager.get_active_iterable_terms(index)
+                reason = max(terms, key=lambda item: item[1])[0]
+            elif bool(low_level_done[index]):
+                reason = "low_level_termination"
+            if reason is not None:
+                if reason == "stop_called":
+                    view.refresh_stop_measures()
+                view.finish(reason)
+                print(f"Episode {view.episode.episode_label} env={index} terminated due to {reason}", flush=True)
+
+    def _step_episode_views(self, action):
+        started = time.perf_counter()
+        self._finish_requested_views()
+        if not any(view.active for view in self.episode_views) and not self.warming_envs:
+            info = self._episode_views_info()
+            return self._get_high_level_obs(self.obs), torch.zeros(self.num_envs, device=self.device), True, info
+        action = action.clone()
+        active_indices = {
+            view.env_index for view in self.episode_views if view.active and view.env_index not in self.held_envs
+        }
+        for index in range(self.num_envs):
+            if index not in active_indices:
+                action[index].zero_()
+        tick = time.perf_counter()
+        env_action = self._command_to_env_action(action)
+        self._profile_record("wrapper/command_to_action", time.perf_counter() - tick)
+        tick = time.perf_counter()
+        self.obs, reward, low_level_done, _ = self._step_low_level_env(env_action)
+        self._profile_record("wrapper/low_level_env_step", time.perf_counter() - tick)
+        self.low_level_action = env_action
+        self.env_step += 1
+        tick = time.perf_counter()
+        for view in self.episode_views:
+            if view.env_index in active_indices:
+                view.env_step += 1
+                view.measure_manager.update_measures()
+        self._profile_record("wrapper/measure_update", time.perf_counter() - tick)
+        tick = time.perf_counter()
+        self._update_episode_views(low_level_done)
+        self._profile_record("wrapper/termination_update", time.perf_counter() - tick)
+        tick = time.perf_counter()
+        if self.warming_envs:
+            self._settle_warming_envs(low_level_done)
+        if self.held_envs:
+            self._restore_held_envs()
+        self._profile_record("wrapper/hold_envs", time.perf_counter() - tick)
+        info = self._episode_views_info()
+        done = not any(view.active for view in self.episode_views)
+        self.profile_step_count += 1
+        self._profile_record("wrapper/total", time.perf_counter() - started)
+        self._profile_summary()
+        return self._get_high_level_obs(self.obs), reward, done, info
+
     def _refresh_stop_terminal_measurements(self, info):
         terminations = info.get("terminations", {})
         if terminations.get("termination_reason") != "stop_called":
@@ -2001,7 +2316,7 @@ class VLNEnvWrapper:
             measure = self.measure_manager.measures.get(measure_name)
             if measure is not None:
                 measure.update_metric()
-        for measure_name in ("spl", "soft_spl"):
+        for measure_name in ("spl",):
             measure = self.measure_manager.measures.get(measure_name)
             if measure is not None:
                 measure.update_metric(update_path=False)

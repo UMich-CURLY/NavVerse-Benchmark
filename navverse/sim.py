@@ -29,6 +29,7 @@ from navverse.utils.socket_server import run_server, format_data
 from navverse.utils.vis import visualize_curve, visualize_arrow
 from navverse.episode import VLNEpisode, episode_instruction, episode_target_type, load_episode_set
 from navverse.config import load_config, resolve_scene_spec, resolve_task_config_path
+from navverse.frozen_config import protocol_environment, protocol_policy
 from navverse.vln_args import load_runtime_config
 from navverse.vln_env_wrapper import VLNEnvWrapper, init_env_cfg
 from navverse.utils.foxglove_utils import FoxgloveVisualizer
@@ -45,7 +46,7 @@ from navverse.robots.tidybot_rough_env_cfg import (
 from navverse.robots.cylinder_rough_env_cfg import CylinderRobotEnvCfg_PLAY
 from navverse_tools.terrain_eval.drone_env_cfg import DroneEnvCfg_PLAY
 from threading import Lock
-from navverse.measures import add_measurement
+from navverse.measures import SUCCESS_DISTANCE, add_measurement
 
 class VLNSim:
     def __init__(self, args):
@@ -61,6 +62,7 @@ class VLNSim:
     def _init_runtime_state(self):
         self.init = False
         self.env = None
+        self.evaluation_batch = None
         self.manager_env = None
         self.info = None
         self.obs = None
@@ -72,6 +74,7 @@ class VLNSim:
         self.on_demand_render_pending = False
         self.on_demand_render_event = None
         self.on_demand_render_error = None
+        self.on_demand_render_needs_refresh = False
         self.obs_index = 0
         self.cam_frame = -1
         self.closed = False
@@ -167,10 +170,14 @@ class VLNSim:
         self.tidybot_timed_trajectory_follower = KinematicPIDPoseFollower()
         self.timed_trajectory = None
         self.last_timed_trajectory_status = None
+        self.timed_velocity = None
+        self.last_timed_velocity_status = None
         self._default_waypoint_follower_config = {
             "max_vel": np.asarray(follower_max_vel, dtype=float),
             "min_vel": np.asarray(follower_min_vel, dtype=float),
+            "final_min_vel": np.asarray(follower_min_vel, dtype=float),
             "kp": np.asarray(follower_kp, dtype=float),
+            "kd": np.zeros(3, dtype=float),
             "arrive_dist": arrive_dist,
             "arrive_yaw": arrive_yaw,
             "term_dist": term_dist,
@@ -312,17 +319,31 @@ class VLNSim:
         if args.robot_name not in robot_cfg:
             raise ValueError(f"Unsupported robot_name: {args.robot_name}")
         cfg = robot_cfg[args.robot_name]
-        env_cfg = cfg["env_cfg_cls"]()
+        env_cfg = protocol_environment(args)
+        if env_cfg is None:
+            env_cfg = cfg["env_cfg_cls"]()
         init_env_cfg(env_cfg, args, self.next_episode)
         self._configure_evaluation_controls(env_cfg, args)
         env_cfg.scene.num_envs = args.num_envs
         env_cfg.sim.device = args.device
         env_cfg.curriculum = None
+        simulation_seed = getattr(args, "simulation_seed", None)
+        if simulation_seed is not None:
+            env_cfg.seed = int(simulation_seed)
         manager_env = ManagerBasedRLEnv(cfg=env_cfg)
+        if simulation_seed is not None and (
+            getattr(args, "simulation_torch_deterministic", False)
+            or getattr(args, "deterministic", False)
+        ):
+            from isaaclab.utils.seed import configure_seed
+
+            configure_seed(int(simulation_seed), torch_deterministic=True)
         self._sync_on_demand_render_products(manager_env)
         if cfg["task"] is not None:
             task_name = cfg["task"]
-            agent_cfg = rsl_rl_cli_args.parse_rsl_rl_cfg(task_name, args)
+            agent_cfg = protocol_policy(args)
+            if agent_cfg is None:
+                agent_cfg = rsl_rl_cli_args.parse_rsl_rl_cfg(task_name, args)
             env = RslRlVecEnvWrapper(manager_env)
             ppo_runner = OnPolicyRunner(env, agent_cfg.to_dict(), log_dir=None, device=args.device)
             ppo_runner.load(str(cfg["checkpoint"]))
@@ -462,6 +483,7 @@ class VLNSim:
         self.reset(self.episode_list[self.episode_label_list.index(episode_label)])
 
     def reset_server_cache(self):
+        self.on_demand_render_needs_refresh = False
         self._latest_data = {
             "rgb": None,
             "depth": None,
@@ -480,6 +502,7 @@ class VLNSim:
         return True
 
     def _handle_velocity_command(self, message):
+        self._clear_timed_velocity("replaced_by_velocity")
         self._clear_timed_trajectory("replaced_by_velocity")
         vx, vy, vw = message["vx"], message["vy"], message["vw"]
         if self.command_dim == 3:
@@ -487,6 +510,7 @@ class VLNSim:
         self.commands_source = 'server_vel'
 
     def _handle_waypoint_command(self, message):
+        self._clear_timed_velocity("replaced_by_waypoint")
         self._clear_timed_trajectory("replaced_by_waypoint")
         self.configure_benchmark_waypoint_follower()
         self.configure_controlled_waypoint_follower()
@@ -494,6 +518,7 @@ class VLNSim:
         self.commands_source = 'server_waypoint'
 
     def _handle_timed_trajectory_command(self, message):
+        self._clear_timed_velocity("replaced_by_trajectory")
         if self.command_dim != 3 and self.robot_name != "tidybot":
             raise ValueError(
                 "TIMED_TRAJECTORY requires a velocity-controlled base or TidyBot"
@@ -508,7 +533,7 @@ class VLNSim:
             raise ValueError(f"TIMED_TRAJECTORY dt must be positive, got {dt}")
 
         self.clear_waypoints()
-        start_step = int(getattr(self.manager_env, "common_step_counter", 0) or 0)
+        start_step = self._control_step()
         step_dt = float(getattr(self.manager_env, "step_dt", 0.0) or 0.0)
         if not np.isclose(step_dt, dt, rtol=0.0, atol=1e-9):
             raise ValueError(
@@ -536,6 +561,44 @@ class VLNSim:
         }
         self.commands_source = 'server_timed_trajectory'
 
+    def _handle_timed_velocity_command(self, message):
+        velocity = np.asarray(message["velocity"], dtype=float)
+        duration = float(message["duration_s"])
+        if velocity.shape != (3,) or not np.isfinite(velocity).all():
+            raise ValueError("Timed velocity requires three finite components")
+        ticks = control_decimation(self.manager_env.step_dt, duration)
+        if self.command_dim != 3:
+            raise ValueError("Timed velocity requires a three-component base controller")
+        with self.sim_step_lock:
+            self._clear_timed_trajectory("replaced_by_timed_velocity")
+            self.clear_waypoints()
+            start_step = self._control_step()
+            self.timed_velocity = {"end_step": start_step + ticks}
+            self.last_timed_velocity_status = {
+                "active": True, "reason": "executing", "duration_s": duration,
+                "start_sim_time": self._state_timing_payload()["sim_time"],
+                "control_ticks": ticks, "velocity": velocity.tolist(),
+            }
+            self.commands[self.robot_index] = torch.tensor(velocity, device=self.device)
+            self.commands_source = "server_timed_velocity"
+            self.waiting_for_first_action = False
+
+    def _clear_timed_velocity(self, reason):
+        if self.timed_velocity is None:
+            return
+        self.timed_velocity = None
+        self.last_timed_velocity_status.update(active=False, reason=reason)
+
+    def _finish_timed_velocity_if_due(self):
+        if self.timed_velocity is None:
+            return
+        if self._control_step() < self.timed_velocity["end_step"]:
+            return
+        self._clear_timed_velocity("completed")
+        self.commands[self.robot_index].zero_()
+        self.commands_source = "server_timed_velocity_complete"
+        self.waiting_for_first_action = True
+
     def _clear_timed_trajectory(self, reason):
         if self.timed_trajectory is None:
             return
@@ -550,15 +613,8 @@ class VLNSim:
             == "task_generation_internal"
         )
 
-    def _configure_internal_task_generation_timeout(self, episode):
-        timeout_s = float(episode.get("episode_timeout", DEFAULT_EPISODE_TIMEOUT_S))
-        self.env.terminations_cfg.time_out.params["max_time"] = timeout_s
-        term_cfg = self.env.termination_manager.get_term_cfg("time_out")
-        term_cfg.params["max_time"] = timeout_s
-        self.env.termination_manager.set_term_cfg("time_out", term_cfg)
-        print(f"[SIM] Applied task-generation episode timeout: {timeout_s:.1f}s")
-
     def _handle_transform_command(self, message):
+        self._clear_timed_velocity("replaced_by_transform")
         self._clear_timed_trajectory("replaced_by_transform")
         self.pending_transform_command = self.env.parse_transform_command(message)
         self.commands_source = 'server_transform'
@@ -575,6 +631,7 @@ class VLNSim:
         self.commands_source = 'server_gripper'
 
     def _handle_stop_command(self):
+        self._clear_timed_velocity("stopped")
         self._clear_timed_trajectory("stopped")
         self.clear_waypoints()
         self.commands[self.robot_index] = torch.zeros(self.command_dim, device=self.device)
@@ -583,7 +640,17 @@ class VLNSim:
         self.commands_source = 'server_stop'
         self.env.set_stop_called(self.robot_index, True)
 
+    def _handle_pause_for_agent_decision(self):
+        with self.sim_step_lock:
+            self._clear_timed_velocity("paused_for_agent_decision")
+            self._clear_timed_trajectory("paused_for_agent_decision")
+            self.clear_waypoints()
+            self.commands_source = 'server_pause_for_agent_decision'
+            self.waiting_for_first_action = True
+            self.on_demand_render_needs_refresh = bool(self.args.on_demand_render)
+
     def _handle_episode_command(self, message):
+        self._clear_timed_velocity("episode_changed")
         self._clear_timed_trajectory("episode_changed")
         self.load_episode(message["episode_label"])
         self.call_callbacks('client_episode_changed', message["episode_label"])
@@ -605,6 +672,10 @@ class VLNSim:
             return self._sensor_error_payload("Episode is loading")
         if self.sim_state == "terminated":
             error_message = self._sensor_error_payload("Episode has been terminated")
+            if getattr(self, "evaluation_env_index", None) is not None:
+                error_message.update(self._sensor_data_payload())
+                error_message["success"] = False
+                error_message["message"] = "Episode has been terminated"
             error_message["sim_state"] = self.sim_state
             if self.manager_env is not None:
                 error_message.update(self._state_timing_payload())
@@ -624,7 +695,9 @@ class VLNSim:
     def _on_demand_render_error_payload(self):
         if not self.args.on_demand_render:
             return None
-        if self.waiting_for_first_action and self.latest_data_ready():
+        if (self.waiting_for_first_action and not self.on_demand_render_needs_refresh
+                and self.latest_data_ready()
+                and self.last_timed_velocity_status is None):
             return None
         render_error = self.request_on_demand_sensor_data()
         if render_error is None:
@@ -662,11 +735,26 @@ class VLNSim:
     def action_callback(self, msg_type, message):
         if self.closed:
             return
+        if msg_type == 'EPISODE_BATCH':
+            from navverse.batched_evaluation import BatchedEvaluation
+
+            if self.evaluation_batch is None:
+                self.evaluation_batch = BatchedEvaluation(self)
+            self.evaluation_batch.request(message["episode_labels"], bool(message.get("independent")))
+            return
+        if msg_type == 'EPISODE_SLOT':
+            self.evaluation_batch.request_slot(int(message["slot"]), message["episode_label"])
+            return
+        if self.evaluation_batch is not None and "env_index" in message:
+            with torch.inference_mode():
+                self.evaluation_batch.controller(int(message["env_index"])).action_callback(msg_type, message)
+            return
         print(f"[SIM] Received command: {msg_type}")
         command_handlers = {
             'VEL': self._handle_velocity_command,
             'WAYPOINT': self._handle_waypoint_command,
             'TIMED_TRAJECTORY': self._handle_timed_trajectory_command,
+            'TIMED_VELOCITY': self._handle_timed_velocity_command,
             'TRANSFORM': self._handle_transform_command,
             'ARM': lambda payload: self._handle_arm_command(msg_type, payload),
             'ARM_JOINTS': lambda payload: self._handle_arm_command(msg_type, payload),
@@ -674,8 +762,11 @@ class VLNSim:
             'GRIPPER': self._handle_gripper_command,
             'STOP': lambda _payload: self._handle_stop_command(),
         }
-        if msg_type in command_handlers:
-            self.waiting_for_first_action = False
+        if msg_type == 'PAUSE_FOR_AGENT_DECISION':
+            self._handle_pause_for_agent_decision()
+        elif msg_type in command_handlers:
+            if msg_type != 'TIMED_VELOCITY':
+                self.waiting_for_first_action = False
             command_handlers[msg_type](message)
         elif msg_type == 'CLEAR_WAYPOINTS':
             self.clear_waypoints()
@@ -689,6 +780,11 @@ class VLNSim:
                 "success": False,
                 "message": "Simulator is shutting down",
             }
+        if request_type == "GET_EVALUATION_BATCH":
+            return self.evaluation_batch.status() if self.evaluation_batch is not None else {"ready": False}
+        base_request, separator, index = request_type.partition(":")
+        if separator and self.evaluation_batch is not None:
+            return self.evaluation_batch.controller(int(index)).data_callback(base_request)
         if request_type == "GET_SIM_STATE":
             return self._state_payload()
         if request_type == "GET_SENSOR_DATA":
@@ -715,6 +811,7 @@ class VLNSim:
                 "commands_source": self.commands_source,
                 "waypoint_count": len(self.waypoints) if self.waypoints is not None else 0,
                 "timed_trajectory_status": self.last_timed_trajectory_status,
+                "timed_velocity_status": self.last_timed_velocity_status,
             })
             try:
                 payload["command"] = self.commands[self.robot_index].detach().cpu().tolist()
@@ -738,9 +835,17 @@ class VLNSim:
                     payload[key] = info[key]
         return payload
 
+    def _control_step(self):
+        """Control steps on this episode's own clock, which stands still while its robot is held."""
+        if getattr(self, "evaluation_env_index", None) is not None:
+            return self.telemetry_start_step + self.env.env_step
+        return int(getattr(self.manager_env, "common_step_counter", 0) or 0)
+
     def _state_timing_payload(self):
+        if getattr(self, "terminal_timing", None) is not None:
+            return self.terminal_timing.copy()
         step_dt = float(getattr(self.manager_env, "step_dt", 0.0) or 0.0)
-        sim_step = int(getattr(self.manager_env, "common_step_counter", 0) or 0)
+        sim_step = self._control_step()
         sim_frame_count = max(0, sim_step - self.telemetry_start_step)
         sim_total_time_s = sim_frame_count * step_dt
         wall_elapsed_s = max(1e-6, time.time() - self.telemetry_start_wall_time)
@@ -883,6 +988,15 @@ class VLNSim:
             print(f"next waypoint: {waypoints[0]}")
         self.waypoints = waypoints
         self.waypoint_follower.reset()
+        if self.robot_name == "spot" and len(waypoints) == 1 and self.env is not None:
+            target = np.asarray(waypoints[0], dtype=float)
+            body_pos, _ = self.env.get_body_pose()
+            if (
+                np.isfinite(target[2])
+                and abs(target[2]) <= 2.0 * np.pi
+                and np.linalg.norm(target[:2] - np.asarray(body_pos[:2])) <= 0.02
+            ):
+                self.waypoint_follower.pure_turn_yaw = float(target[2])
         self.waypoint_command_frames = 0
 
     def configure_benchmark_waypoint_follower(self):
@@ -1245,6 +1359,16 @@ class VLNSim:
     def _configure_astar_follower_for_scene(self, scene_id):
         self._apply_astar_follower_config(scene_id)
 
+    def configure_task_generation_follower(self, scene_id):
+        self.reset_waypoint_follower_config()
+        self._configure_astar_follower_for_scene(scene_id)
+        if not self.configure_waypoint_follower_profile("task_generation", scene_id=scene_id):
+            raise ValueError("Missing task_generation follower profile")
+
+    def prepare_reference_path(self, episode):
+        self.set_ref_waypoints(episode, goal_index=int(episode["closest_goal_idx"]))
+        self.configure_task_generation_follower(episode["scene_id"])
+
     def _apply_astar_goal_stop_radius(self, goal_radius):
         if goal_radius is None:
             return None
@@ -1259,7 +1383,9 @@ class VLNSim:
         follower_config = astar_config.execution.follower
         self.waypoint_follower.max_vel = np.asarray(follower_config.max_vel, dtype=float)
         self.waypoint_follower.min_vel = np.asarray(follower_config.min_vel, dtype=float)
+        self.waypoint_follower.final_min_vel = self.waypoint_follower.min_vel.copy()
         self.waypoint_follower.kp = np.asarray(follower_config.kp, dtype=float)
+        self.waypoint_follower.kd = np.zeros(3, dtype=float)
         self.waypoint_follower.arrive_dist = float(follower_config.arrive_dist)
         self.waypoint_follower.arrive_yaw = np.deg2rad(float(follower_config.arrive_yaw_deg))
         self.waypoint_follower.term_dist = float(follower_config.term_dist)
@@ -1297,7 +1423,7 @@ class VLNSim:
         profile = profiles.get(profile_name) if hasattr(profiles, "get") else None
         if profile is None:
             return False
-        array_fields = {"max_vel", "min_vel", "kp"}
+        array_fields = {"max_vel", "min_vel", "final_min_vel", "kp", "kd"}
         degree_fields = {
             "arrive_yaw_deg": "arrive_yaw",
             "term_yaw_deg": "term_yaw",
@@ -1350,7 +1476,7 @@ class VLNSim:
         if cache_key not in self._astar_config_cache:
             runtime_config = self._runtime_config(scene_id)
             config = runtime_config.astar
-            if scene_id:
+            if scene_id and runtime_config.scene.scenes:
                 scene_spec = resolve_scene_spec(load_config(config_path), scene_id)
                 config = OmegaConf.merge(config, scene_spec.get("astar") or {})
             self._astar_config_cache[cache_key] = config
@@ -2052,15 +2178,16 @@ class VLNSim:
             json.dump(payload, f, indent=2)
         print(f"[SIM] Saved A* world path: {out_path}")
 
-    def set_ref_waypoints(self, episode):
+    def set_ref_waypoints(self, episode, goal_index=None):
         self.waypoint_path_planner = None
         self.last_astar_world_path = None
         self.last_astar_waypoints = None
         self.last_astar_plan_info = {}
-        measure_manager = add_measurement(self.env, episode, measure_names=["DistanceToGoal", "ClosestGoal"])
-        measure_manager.update_measures()
-        measurements = measure_manager.get_measurements()
-        closest_goal_idx = measurements["closest_goal"]
+        if goal_index is None:
+            measure_manager = add_measurement(self.env, episode, measure_names=["DistanceToGoal", "ClosestGoal"])
+            measure_manager.update_measures()
+            goal_index = measure_manager.get_measurements()["closest_goal"]
+        closest_goal_idx = int(goal_index)
         episode["closest_goal_idx"] = int(closest_goal_idx)
         goal = episode["goals"][closest_goal_idx]
         ref_path = goal["reference_path"]
@@ -2144,6 +2271,14 @@ class VLNSim:
         )
     
     def follow_waypoints(self):
+        if (
+            self._uses_internal_task_generation_reference()
+            and getattr(self.args, "reference_stop_mode", "success_distance") == "success_distance"
+            and self.env.measure_manager.get_measurements()["distance_to_goal"] < SUCCESS_DISTANCE
+        ):
+            self._handle_stop_command()
+            self.commands_source = "reference_success_stop"
+            return
         body_pos, body_quat = self.env.get_body_pose()
         if self.command_dim == 3 and self._should_ramp_astar_command():
             astar_config = self._astar_config()
@@ -2152,7 +2287,13 @@ class VLNSim:
                 self.commands[self.robot_index] = torch.zeros(self.command_dim, device=self.device)
                 self.waypoint_command_frames += 1
                 return
-        waypoint_command = self.waypoint_follower.update(body_pos, body_quat, self.waypoints, verbose=False)
+        waypoint_command = self.waypoint_follower.update(
+            body_pos,
+            body_quat,
+            self.waypoints,
+            verbose=False,
+            dt=float(getattr(self.manager_env, "step_dt", 0.05) or 0.05),
+        )
         if self.command_dim == 3:
             if self._should_ramp_astar_command():
                 astar_config = self._astar_config()
@@ -2186,7 +2327,7 @@ class VLNSim:
             if self._uses_internal_task_generation_reference():
                 self._handle_stop_command()
                 self.commands_source = "task_generation_internal_stop"
-            else:
+            elif self.commands_source != "server_waypoint":
                 self.clear_waypoints()
         elif self.visualize_waypoints:
             points = [body_pos]+[[wp[0], wp[1], body_pos[2]] for wp in self.waypoints[self.waypoint_follower.current_wp_idx:]]
@@ -2199,7 +2340,7 @@ class VLNSim:
         trajectory = self.timed_trajectory
         if trajectory is None:
             return
-        current_step = int(getattr(self.manager_env, "common_step_counter", 0) or 0)
+        current_step = self._control_step()
         target_index = trajectory_tick_index(
             current_step, trajectory["start_step"], len(trajectory["waypoints"])
         )
@@ -2239,7 +2380,11 @@ class VLNSim:
             self._tidybot_base_command_active = True
             return
         command = self.timed_trajectory_follower.update(
-            body_pos, body_quat, [target], verbose=False
+            body_pos,
+            body_quat,
+            [target],
+            verbose=False,
+            dt=float(getattr(self.manager_env, "step_dt", 0.05) or 0.05),
         )
         self.commands[self.robot_index] = command.reshape(-1)
 
@@ -2276,26 +2421,26 @@ class VLNSim:
             print(f"[SIM] Resetting env state to {self.next_episode.episode_label}..")
             self.timed_trajectory = None
             self.last_timed_trajectory_status = None
+            self.timed_velocity = None
+            self.last_timed_velocity_status = None
             self.tidybot_timed_trajectory_follower.reset()
             self.sim_state = "loading"
             self.env.reset_idx([self.robot_index])
             obs, info = self.env.reset(self.next_episode, self.warmup_steps)
-            if isinstance(info, dict):
-                info.pop("terminations", None)
             self.obs_index = 0
             self.reset_flag = False
             self.current_episode = self.next_episode
             self.next_episode = None
             if self._uses_internal_task_generation_reference():
-                self._configure_internal_task_generation_timeout(self.current_episode)
-                self.set_ref_waypoints(self.current_episode)
+                self._configure_controlled_episode_timeout()
+                self.prepare_reference_path(self.current_episode)
                 self.commands_source = "task_generation_internal_reference"
             self.update_viewer()
             self.info = info
             self.obs = obs
             self.reward = None
             self.done = None
-            self.sim_state = "running"
+            self.sim_state = "terminated" if "terminations" in info else "running"
             self._reset_tidybot_keyboard_targets()
             self.reset_telemetry_baseline()
             self.waiting_for_first_action = bool(self.args.on_demand_render and not getattr(self.args, "gui_high_fps", False))
@@ -2373,6 +2518,9 @@ class VLNSim:
         self._profile_record("step/camera_pose_fix", time.perf_counter() - profile_start)
 
     def _store_step_result(self, obs, reward, done, info):
+        if self.evaluation_batch is not None and "per_env" in info:
+            self.evaluation_batch.store_step_result(obs, reward, done, info)
+            return
         self.info = info
         self.obs = obs
         self.reward = reward
@@ -2398,9 +2546,15 @@ class VLNSim:
             self._profile_record("step/env_step", time.perf_counter() - profile_start)
             self._apply_camera_pose_fix(obs)
             self._store_step_result(obs, reward, done, info)
+            controllers = self.evaluation_batch.controllers if self.evaluation_batch is not None else [self]
+            for controller in controllers:
+                controller._finish_timed_velocity_if_due()
 
     def step(self):
         if self.closed:
+            return
+        if self.evaluation_batch is not None:
+            self.evaluation_batch.step()
             return
         profile_total_start = time.perf_counter()
         carb.profiler.begin(1, "NavVerse.step")
@@ -2418,6 +2572,9 @@ class VLNSim:
                     return
 
                 self._run_pre_step_callbacks()
+                if self.sim_state == "terminated":
+                    time.sleep(0.01)
+                    return
                 if self._wait_for_first_action_if_needed():
                     self._finish_step(profile_total_start)
                     return
@@ -2441,6 +2598,10 @@ class VLNSim:
         payload_info["instruction_type"] = self.args.instruction_type
         payload_info["target_type"] = episode_target_type(current_episode)
         payload_info["instruction"] = episode_instruction(current_episode, self.args.instruction_type)
+        manager = self.env.measure_manager
+        distance_measure = manager.measures.get("distance_to_goal") if manager is not None else None
+        if distance_measure is not None:
+            payload_info["goal_scoring"] = manager.get_goal_scoring_metadata()
         return payload_info
 
     def _camera_hfov_deg(self):
@@ -2500,11 +2661,11 @@ class VLNSim:
             )
             if "rgb" in output:
                 rgb[output_name] = (
-                    output["rgb"][0, :, :, :3].cpu().numpy().astype(np.uint8)
+                    output["rgb"][self.robot_index, :, :, :3].cpu().numpy().astype(np.uint8)
                 )
             if "distance_to_image_plane" in output:
                 depth[output_name] = self._depth_to_uint16(
-                    output["distance_to_image_plane"][0, :, :, 0]
+                    output["distance_to_image_plane"][self.robot_index, :, :, 0]
                 )
         self._latest_data["rgb"] = rgb
         self._latest_data["depth"] = depth
@@ -2516,6 +2677,8 @@ class VLNSim:
     def update_on_demand_sensor_data(self, camera_names=None):
         if self.env is None or self.manager_env is None or self.current_episode is None:
             return
+        if getattr(self, "evaluation_batch_owner", None) is not None:
+            self.evaluation_batch_owner.prepare_sensor_render(self.robot_index)
         profile_total_start = time.perf_counter()
         sim = self.manager_env.sim
         camera_names = tuple(camera_names or self.on_demand_camera_names)
@@ -2567,6 +2730,7 @@ class VLNSim:
         try:
             with self.sim_step_lock:
                 self.update_on_demand_sensor_data()
+                self.on_demand_render_needs_refresh = False
         except Exception as exc:
             error = f"On-demand render failed: {exc}"
             print(error)
@@ -2616,7 +2780,7 @@ class VLNSim:
                     "robot_height": self.env.robot_height,
                     "hfov_deg": self._camera_hfov_deg() if has_camera_metadata else None,
                     "tfs": self._camera_tf_dict() if has_camera_metadata else {},
-                    "sim_step": int(getattr(self.manager_env, "common_step_counter", 0) or 0),
+                    "sim_step": self._state_timing_payload()["sim_step"],
                     "step_dt": float(getattr(self.manager_env, "step_dt", 0.0) or 0.0),
                 }
                 info_payload["sim_time"] = info_payload["sim_step"] * info_payload["step_dt"]

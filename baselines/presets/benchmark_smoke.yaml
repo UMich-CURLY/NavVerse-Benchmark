@@ -1,7 +1,7 @@
 extends: benchmark_dummy
-description: One-episode benchmark smoke test with no remote logging.
+description: One Test500 episode as a smoke test with no remote logging.
 arguments:
-  episode_labels: dummy_action_test
+  episode_labels: benchmark500:vcp_harvard_0
   gpu_ids: "0"
   num_gpu: 1
   save_video: false

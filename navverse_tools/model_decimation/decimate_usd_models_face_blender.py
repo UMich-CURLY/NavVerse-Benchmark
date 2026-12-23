@@ -2,7 +2,6 @@
 # blender --background --python decimate_usd_models_face_blender.py -- --input_folder navverse_data/grscenes_commercial/models/ --ratio 0.1
 
 ## Author: Po-Hsun Chang
-## Contact: pohsun@umich.edu
 import shutil
 import sys
 import os

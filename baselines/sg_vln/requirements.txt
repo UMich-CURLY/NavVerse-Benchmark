@@ -1,0 +1,19 @@
+# Installed on top of the NavVerse simulator environment.
+clip @ git+https://github.com/openai/CLIP.git
+segment-anything @ git+https://github.com/facebookresearch/segment-anything.git
+faiss-cpu==1.7.4
+groundingdino-py==0.4.0
+omegaconf==2.3.0
+open3d==0.19.0
+open_clip_torch==2.31.0
+pandas==2.3.3
+plotly==6.7.0
+scikit-fmm==2025.6.23
+scikit-image==0.26.0
+scikit-learn==1.8.0
+spatialmath-python==1.1.16
+supervision==0.28.0
+textblob==0.20.0
+ultralytics==8.4.53
+watchdog==4.0.0
+yacs==0.1.8

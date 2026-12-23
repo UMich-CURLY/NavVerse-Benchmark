@@ -4,7 +4,7 @@ launcher:
   conda_env_variable: NAVVERSE_BASE_ENV
 arguments:
   backend: isaac
-  episode_labels: test
+  episode_labels: benchmark500
   instruction_type: vln
   agent: StreamVLN
   primary_camera: pov

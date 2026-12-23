@@ -58,9 +58,13 @@ python -m pip install --no-deps \
     "sentencepiece>=0.1.99" \
     "accelerate>=0.21.0" \
     "huggingface_hub>=0.16.0" \
+    "hydra-core==1.3.2" \
     "einops>=0.6.1" \
     "einops-exts>=0.0.4" \
     "imageio-ffmpeg>=0.6.0" \
+    "antlr4-python3-runtime==4.9.*" \
+    "omegaconf==2.3.0" \
+    "python-dotenv==1.1.1" \
     "timm==0.6.13" \
     "shortuuid>=1.0.11"
 python -m pip install --no-build-isolation -e "$REPO_ROOT"

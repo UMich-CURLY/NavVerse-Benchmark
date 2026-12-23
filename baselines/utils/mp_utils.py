@@ -164,10 +164,11 @@ class TaskQueue:
     def get_task(self, worker_id, last_scene_id=None):
         if str(worker_id) in self.reserved_batches:
             raise RuntimeError("Worker has a batch reservation; use get_tasks")
+        worker_key = str(worker_id)
+        # The task stays reserved until complete_task, so that a restart of the worker can requeue it.
+        if worker_key in self.reserved_tasks:
+            return self.reserved_tasks[worker_key]
         task = None
-        if str(worker_id) in self.reserved_tasks:
-            task = self.reserved_tasks.pop(str(worker_id))
-            return task
         # 1. Sticky logic: Try to get task from last_scene_id
         if last_scene_id and last_scene_id in self.tasks_by_scene:
             task = self._pop_from_scene(last_scene_id)
@@ -177,6 +178,8 @@ class TaskQueue:
         # 3. Final fallback: any remaining task
         if task is None:
             task = self._pop_any_task()
+        if task is not None:
+            self.reserved_tasks[worker_key] = task
         return task
 
     def reserve_task(self, worker_id):
@@ -220,6 +223,15 @@ class TaskQueue:
     def get_tasks(self, worker_id, max_tasks, last_scene_id=None):
         return self.reserve_tasks(worker_id, max_tasks, last_scene_id)
 
+    def claim_next(self, worker_id, scene_id):
+        """Add the scene's next episode to the worker's batch; None when the scene has none left."""
+        claimed = self._pop_batch_from_scene(scene_id, 1)
+        if not claimed:
+            return None
+        worker_key = str(worker_id)
+        self.reserved_batches[worker_key] = list(self.reserved_batches.get(worker_key, [])) + claimed
+        return claimed[0]
+
     def complete_task(self, worker_id, episode_label=None):
         worker_key = str(worker_id)
         batch = self.reserved_batches.get(worker_key)
@@ -255,6 +267,15 @@ class TaskQueue:
     
     def empty(self):
         return len(self) == 0
+
+    def has_work_for(self, worker_id):
+        """Whether this worker could still run something; batches other workers are running do not count."""
+        worker_key = str(worker_id)
+        return bool(
+            any(self.tasks_by_scene.values())
+            or worker_key in self.reserved_tasks
+            or worker_key in self.reserved_batches
+        )
 
 def input_thread_func(command_queue, reset_flag, quit_event):
     """Thread function to listen for keyboard input."""

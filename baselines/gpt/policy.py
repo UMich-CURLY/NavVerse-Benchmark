@@ -168,6 +168,8 @@ def _context_tokens(usage: Any) -> tuple[int | None, int | None]:
 class GPTPolicy:
     """One tool-denied Codex thread per episode, with VLN-aware compaction."""
 
+    runtime = "codex"
+
     def __init__(
         self,
         model: str = "gpt-6-astra",
@@ -432,6 +434,7 @@ class GPTPolicy:
             "duration_ms": result.duration_ms,
             "usage": usage,
             "episode_usage": self._episode_usage.copy(),
+            "thread_total_usage": _usage_summary(getattr(result.usage, "total", None)),
             "cache_hit_ratio": (
                 usage.get("cached_input_tokens", 0) / usage["input_tokens"]
                 if usage.get("input_tokens", 0) > 0

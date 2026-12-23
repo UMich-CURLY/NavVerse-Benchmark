@@ -30,6 +30,7 @@ def run_native(task: TaskSpec, dry_run: bool) -> dict[str, Any]:
     command = _conda_command(task)
     result = {"backend": "native", "cwd": str(task.cwd), "command": command, "env": task.env}
     if not dry_run:
+        task.cwd.mkdir(parents=True, exist_ok=True)
         subprocess.run(command, cwd=task.cwd, env={**os.environ, **task.env}, check=True)
     return result
 

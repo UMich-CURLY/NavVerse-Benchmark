@@ -1,5 +1,5 @@
 extends: benchmark_oracle
 description: Oracle benchmark using ground-truth transforms.
 arguments:
-  episode_labels: test
+  episode_labels: benchmark500
   oracle_action_type: transform

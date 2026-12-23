@@ -11,7 +11,7 @@ environment_defaults:
   OBJAVERSE_DATA_DIR: ~/scratch/poliformer/objaverse_assets
 arguments:
   backend: isaac
-  episode_labels: test
+  episode_labels: benchmark500
   agent: PoliFormer
   num_workers: 1
   output_basedir: dump/poliformer

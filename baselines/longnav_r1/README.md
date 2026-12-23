@@ -6,8 +6,10 @@ This adapter evaluates the original discrete LongNav-R1 policy from
 
 ```bash
 bash baselines/longnav_r1/setup.sh
-navverse-run benchmark --preset benchmark_longnav --split-set benchmark450
+navverse-run benchmark --preset benchmark_longnav
 ```
+
+The launcher registers this policy as agent `LongNav`.
 
 Use Python 3.11 for setup (`LONGNAV_SETUP_PYTHON=python3.11` when necessary).
 The script creates an isolated `.venv` next to the adapter and downloads the

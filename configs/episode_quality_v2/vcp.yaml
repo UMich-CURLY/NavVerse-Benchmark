@@ -1,0 +1,635 @@
+scene:
+  default:
+    scene_scale: 1.0
+    collider: true
+    align_ground: true
+    ceiling_height: 1.0
+    config: configs/episode_quality_v1/vcp.yaml
+    navmesh_include:
+    - /World/ground/terrain
+  scenes:
+    amsterdam:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/AMSTERDAM/AMSTERDAM_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    austin:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/AUSTIN/AUSTIN_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    baltimore:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/BALTIMORE/BALTIMORE_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    barcelona:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/BARCELONA/BARCELONA_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    belgrade:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/BELGRADE/BELGRADE_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    berlin:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/BERLIN/BERLIN_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    boise:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/BOISE/BOISE_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    boston:
+      astar:
+        planner:
+          clearance_cost: 120.0
+          clearance_m: 0.15
+          preferred_clearance_m: 0.8
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/BOSTON/BOSTON_outdoor.usd
+      task_generation:
+        sample:
+          start_min_wall_distance: 1.0
+          target_prim_max_episodes: 30
+      config: configs/episode_quality_v1/vcp.yaml
+    bratislava:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/BRATISLAVA/BRATISLAVA_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    brussels:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/BRUSSELS/BRUSSELS_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    budapest:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/BUDAPEST/BUDAPEST_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    calgary:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/CALGARY/CALGARY_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    charlotte:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/CHARLOTTE/CHARLOTTE_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    chicago:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/CHICAGO/CHICAGO_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    christchurch:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/CHRISTCHURCH/CHRISTCHURCH_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    columbus:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/COLUMBUS/COLUMBUS_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    denver:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/DENVER/DENVER_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    detroit:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/DETROIT/DETROIT_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    el_paso:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/EL_PASO/EL_PASO_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    florence:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/FLORENCE/FLORENCE_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    fort_worth:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/FORT_WORTH/FORT_WORTH_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    frankfurt:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/FRANKFURT/FRANKFURT_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    hamburg:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/HAMBURG/HAMBURG_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    harvard:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/HARVARD/HARVARD_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    kansas_city:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/KANSAS_CITY/KANSAS_CITY_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    lasvegas:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/LASVEGAS/LASVEGAS_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    london:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/LONDON/LONDON_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    longisland:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/LONGISLAND/LONGISLAND_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    madison:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/MADISON/MADISON_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    madrid:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/MADRID/MADRID_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    madrid2:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/MADRID2/MADRID2_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    milan:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/MILAN/MILAN_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    minneapolis:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/MINNEAPOLIS/MINNEAPOLIS_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    mit:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/MIT/MIT_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    montreal:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/MONTREAL/MONTREAL_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    ny:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/NY/NY_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    orlando:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/ORLANDO/ORLANDO_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    paris:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/PARIS/PARIS_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    philadelphia:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/PHILADELPHIA/PHILADELPHIA_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    portland:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/PORTLAND/PORTLAND_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    rome:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/ROME/ROME_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    sanfrancisco:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/SANFRANCISCO/SANFRANCISCO_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    sanfrancisco2:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/SANFRANCISCO2/SANFRANCISCO2_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    siliconvalley:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/SILICONVALLEY/SILICONVALLEY_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    stanford:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/STANFORD/STANFORD_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    sydney:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/SYDNEY/SYDNEY_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    toronto:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/TORONTO/TORONTO_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    ucla:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/UCLA/UCLA_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    umass:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/UMASS/UMASS_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    whitehouse:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/WHITEHOUSE/WHITEHOUSE_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    yale:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/YALE/YALE_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+    zurich:
+      ceiling_height: 1.0
+      navmesh_exclude: []
+      path: vc_plus/ZURICH/ZURICH_outdoor.usd
+      config: configs/episode_quality_v1/vcp.yaml
+task_generation:
+  flow:
+    episode_number: 50
+    episode_timeout: 300.0
+    max_episode_attempts: 500
+    rule_pattern: vcp
+    generate_bev_if_missing: true
+    bev_wait_steps: 10000
+    check_navmesh: true
+    start_settle_enabled: false
+    goal_visibility_enabled: true
+    execution_args:
+      trajectory_planner: astar
+    episode_mix:
+      objnav: 20
+      placenav: 30
+    episode_output_dir: dump/episode_quality_v1/candidates/vcp
+    episode_data_namespace: episode_quality_v1
+    status_namespace: episode_quality_v1
+  sample:
+    min_path_length: 5.0
+    max_path_length: 50.0
+    trajectory_planner: navmesh
+    sampling_trajectory_planner: navmesh
+    start_min_wall_distance: 0.75
+    start_bbox_margin: 2.0
+    start_sample_attempts: 20
+    start_sample_batch_size: 256
+    placenav_goal_tolerance: 1.0
+    goal_clearance_m: 0.0
+    objnav_goal_standoff_m: 0.0
+    relax_endpoint_validity: true
+    target_prim_max_episodes: 3
+    target_search_radius_m: 50.0
+    target_first_retry_count: 100
+    target_first_start_points: 100
+    target_blacklist_start_points: 100
+    target_blacklist_reference_failures: 20
+    target_first_min_start_goal_xy_distance: 1.0
+    target_first_max_goal_surface_z_gap_m: 3.0
+    episode_sample_batch_size: 50
+  check:
+    follower_term_dist_m: 0.3
+    max_pov_black_frame_ratio: 0.05
+    max_third_person_black_frame_ratio: 0.1
+    max_collision_rate: 0.6
+    robot_spawn_height: 0.6
+    contact:
+      force_threshold_n: 5.0
+      collision_cooldown_steps: 10
+      collision_grace_steps: 0
+      max_contact_collisions: 3
+    goal_visibility:
+      min_pixels: 150
+      black_rgb_mean: 1.0
+      far_depth_center: 100.0
+      max_tilt_deg: 45.0
+      max_z_error: 0.75
+      settle_steps: 0
+      endpoint_candidates: 12
+      endpoint_stride: 2
+    start_settle:
+      check_steps: 0
+      contact_force_threshold_n: null
+      max_xy_drift_m: 0.2
+      max_z_drop_m: 0.25
+      max_tilt_deg: 25.0
+      motion_probe: true
+      probe_warmup_steps: 30
+      turn_angle_deg: 90.0
+      turn_min_delta_deg: 60.0
+      turn_rate_rad_s: 0.6
+      forward_distance_m: 1.0
+      forward_min_displacement_m: 0.5
+      forward_speed_m_s: 0.3
+task:
+  type: object_nav
+navmesh:
+  agent_height: 0.6000000238418579
+  agent_max_climb: 0.30000001192092896
+  agent_max_slope: 45.0
+  agent_radius: 0.25
+  cell_height: 0.1
+  cell_size: 0.5
+  detail_sample_dist: 1.0
+  detail_sample_max_error: 0.0
+  edge_max_error: 1.5
+  edge_max_len: 0.0
+  region_merge_size: 0.0
+  region_min_size: 8.0
+  verts_per_poly: 6.0
+navmesh_preprocess:
+  enabled_scene_types:
+  - vc
+  - vcp
+  - innout
+  excluded_geometry_markers:
+  - /city/Roof
+  - /store
+  grid_cell_size: 1.0
+  lower_margin: 0.25
+  upper_margin: 5.0
+  innout_bbox_obstacle_xy_padding_m: 0.0
+  innout_bbox_obstacle_min_height_m: 0.65
+  innout_bbox_obstacle_ground_overlap_m: 0.05
+astar:
+  config_name: vcp
+  bev_mode: global
+  global_planner:
+    first: true
+    grid2d: true
+    grid2d_time_budget_s: 3.0
+    grid2d_resolution_m: 0.2
+    grid2d_clearance_m: 0.25
+    grid2d_snap_m: 1.0
+    time_budget_s: 8.0
+  segmentation:
+    max_segment_m: 25.0
+    goal_tolerance_m: 1.0
+    segment_time_budget_s: 2.0
+    segment_total_budget_s: 20.0
+    retry_time_budget_multiplier: 1.5
+  local_bev:
+    window_m: 8.0
+    resolution_m: 0.05
+    padding_m: 1.0
+    camera_height_m: 10.0
+    render_frames: 2
+  local_single_capture:
+    enabled: true
+    resolution_m: 0.08
+    padding_m: 3.0
+    max_window_m: 48.0
+  planner:
+    robot_width_m: 0.5
+    robot_height_m: 0.61
+    max_climb_height_m: 0.8
+    min_obstacle_area_px: 49
+    clearance_m: 0.05
+    preferred_clearance_m: 0.4
+    clearance_cost: 40.0
+    min_path_clearance_m: 0.12
+    step_size_m: 0.8
+    step_size_yaw_deg: 45
+    reach_threshold_m: 1.0
+    reach_yaw_deg: 90.0
+  fallback:
+    allow_reference: true
+    reference_fallback_max_ratio: 1.4
+    no_clearance_retries: true
+  waypoint:
+    spacing_m: 1.5
+  smoothing:
+    enabled: true
+    shortcut_enabled: true
+    max_shortcut_span_m: 8.0
+    shortcut_check_spacing_m: 0.25
+    min_shortcut_clearance_m: 0.08
+    jitter_prune_enabled: true
+    jitter_max_passes: 3
+    jitter_max_chord_m: 3.0
+    jitter_max_offset_m: 0.45
+    jitter_max_turn_deg: 60.0
+  execution:
+    start_settle_frames: 0
+    command_ramp_frames: 0
+    command_ramp_min_scale: 0.35
+    follower:
+      max_vel:
+      - 2.0
+      - 0.35
+      - 1.8
+      min_vel:
+      - 0.25
+      - 0.0
+      - 0.25
+      kp:
+      - 3.0
+      - 0.6
+      - 2.5
+      arrive_dist: 0.3
+      arrive_yaw_deg: 90.0
+      term_dist: 0.5
+      term_yaw_deg: 90.0
+      lookahead_distance: 1.4
+      prefer_forward: true
+      lateral_deadband: 0.12
+      lateral_turn_damping_yaw_deg: 12.0
+    replan_on_stuck: true
+    stuck_window_frames: 240
+    stuck_min_progress_m: 0.4
+    max_replans: 3
+    recovery_motion_frames: 45
+    recovery_backward_vel: -0.25
+    recovery_lateral_vel: 0.3
+    recovery_turn_vel: 0.8
+  debug:
+    dir: dump/astar_debug
+    save_visualizations: false
+  ui:
+    min_path_length_m: 5.0
+    max_path_length_m: null
+    goal_checks_per_start: 64
+    start_clearance_m: null
+    goal_clearance_m: 0.0
+    visual_z_offset_m: 0.25
+    settle_check_frames: 0
+    settle_max_xy_drift_m: 0.2
+    settle_max_z_drop_m: 0.25
+    settle_max_tilt_deg: 25.0
+    max_candidate_attempts: 100
+waypoint_follower:
+  profiles:
+    task_generation:
+      arrive_dist: 0.25
+      arrive_yaw_deg: 90.0
+      term_dist: 0.45
+      term_yaw_deg: 90.0
+      lookahead_distance: 0.8
+      prefer_forward: true
+      lateral_deadband: 0.0
+      lateral_turn_damping_yaw_deg: 0.0
+      max_vel:
+      - 2.0
+      - 0.35
+      - 1.8
+      min_vel:
+      - 0.25
+      - 0.0
+      - 0.25
+      final_min_vel:
+      - 0.25
+      - 0.0
+      - 0.25
+      kp:
+      - 3.0
+      - 0.6
+      - 2.5
+      kd:
+      - 0.0
+      - 0.0
+      - 0.0
+    benchmark:
+      max_vel:
+      - 2.5
+      - 0.8
+      - 4.0
+      min_vel:
+      - 0.7
+      - 0.1
+      - 1.2
+      final_min_vel:
+      - 0.0
+      - 0.0
+      - 0.0
+      kd:
+      - 0.5
+      - 0.5
+      - 0.5
+      kp:
+      - 5.0
+      - 1.5
+      - 10.0
+      arrive_dist: 0.12
+      arrive_yaw_deg: 7.0
+      term_dist: 0.02
+      term_yaw_deg: 1.0
+      lookahead_distance: 0.0
+      prefer_forward: false
+      lateral_deadband: 0.0
+      lateral_turn_damping_yaw_deg: 0.0
+navverse:
+  terrain_collision:
+    filtered_scene_types:
+    - vc
+    - vcp
+    - innout
+    - grHome
+    physical_subtrees_by_scene_type:
+      grHome: []
+      vcp:
+      - city
+      - RoadObjects
+      - store
+      - Objaverse
+      innout:
+      - city
+      - RoadObjects
+      - store
+      - Objaverse
+      - start_result_navigation
+      - InnOutDoorConnector
+      - InnOutThreshold
+    non_physical_subtrees:
+    - TerrainRegions
+    - city/Roof
+    - store
+    replacement_surface_mesh:
+      enabled: true
+      source: city/Terrain/Terrain
+      prim_name: NavVerseTerrainCollision
+      normal_z_min: 0.35
+      height_margin: 0.35
+      grid_cell_size: 1.0
+    replacement_surface_mesh_by_scene_type:
+      grHome:
+        enabled: true
+        source: Meshes/Base/ground
+        prim_name: NavVerseHomeGroundCollision
+        normal_z_min: 0.55
+        height_margin: 0.12
+        grid_cell_size: 0.08
+      vcp:
+        enabled: true
+        source: TerrainRegions/Terrain
+        prim_name: NavVerseTerrainCollision
+        normal_z_min: 0.35
+        height_margin: 0.35
+        grid_cell_size: 1.0
+      innout:
+        enabled: true
+        source: TerrainRegions/Terrain
+        prim_name: NavVerseTerrainCollision
+        normal_z_min: 0.35
+        height_margin: 0.35
+        grid_cell_size: 1.0
+    navmesh_boundary_collision_by_scene_type:
+      vcp:
+        enabled: false
+        min_edge_length: 0.05
+        outward_offset: 0.15
+        wall_thickness: 0.3
+        below_surface: 0.5
+        above_surface: 1.5
+scene_type: vcp
+episode_protocol:
+  version: episode-quality-v3
+  robot: spot
+  environment: spot_environment.yaml
+  warmup_steps: 30
+  episode_timeout_s: 300.0
+  reference_stop_mode: endpoint
+  goal_scoring: category_aabb_v1
+  simulation_seed: 17
+  simulation_torch_deterministic: true
+  policy: spot_policy.yaml
+  scene_configs:
+    grCommercial: grc.yaml
+    vcp: vcp.yaml
+    innout: innout.yaml
+  target_catalog: indoor_targets.yaml
+simulation_seed: 17
+simulation_torch_deterministic: true
+enable_contact_sensor: true
+controlled_episode_timeout_s: 300.0
+reference_stop_mode: endpoint

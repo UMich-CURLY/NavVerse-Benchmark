@@ -238,8 +238,31 @@ def format_data(
 
     return compress_payload(payload)
 
+def _send_data(client_socket, request_str, data_cb):
+    """Answer one data request."""
+    try:
+        data_payload = data_cb(request_str)
+        if data_payload is None:
+            raise ValueError("data not ready")
+    except Exception as e:
+        data_payload = {
+            "success": False,
+            "message": str(e)
+        }
+    pickled_payload = pickle.dumps(data_payload)
+    client_socket.sendall(struct.pack('>Q', len(pickled_payload)) + pickled_payload)
+
+def _send_data_and_close(client_socket, client_address, request_str, data_cb):
+    try:
+        _send_data(client_socket, request_str, data_cb)
+    except OSError as e:
+        print(f"[{time.strftime('%H:%M:%S')}] Client {client_address} left before its sensor data: {e}")
+    finally:
+        client_socket.close()
+
 def handle_client_connection(client_socket, client_address, data_cb=None, action_cb=None, server_name="DummyServer"):
     """Handles a single client connection."""
+    answered_elsewhere = False
     # print(f"[{time.strftime('%H:%M:%S')}] Accepted connection from {client_address}")
     try:
         # 1. Wait for a request from the client (e.g., "GET_SENSOR_DATA")
@@ -252,23 +275,19 @@ def handle_client_connection(client_socket, client_address, data_cb=None, action
         request_str = request.decode().strip()
         # print(f"[{time.strftime('%H:%M:%S')}] Received request: '{request_str}' from {client_address}")
 
-        request_types = ["GET_SENSOR_DATA", "GET_SIM_STATE", "GET_EPISODE_LIST"]
-        if request_str in request_types:
-            # handle request
-            try:
-                data_payload = data_cb(request_str)
-                if data_payload is None:
-                    raise ValueError("data not ready")
-            except Exception as e:
-                data_payload = {
-                    "success": False,
-                    "message": str(e)
-                }
-            pickled_payload = pickle.dumps(data_payload)
-            payload_len = len(pickled_payload)
-            # Send the pickled data
-            header = struct.pack('>Q', payload_len)
-            client_socket.sendall(header+pickled_payload)
+        request_types = {"GET_SENSOR_DATA", "GET_SIM_STATE", "GET_EPISODE_LIST", "GET_EVALUATION_BATCH"}
+        if request_str.partition(":")[0] in request_types:
+            if request_str.startswith("GET_SENSOR_DATA:"):
+                # One of several environments waits for a render. Answer it on its own thread, so that the
+                # commands of the other environments are not delayed. Commands stay in order of arrival.
+                threading.Thread(
+                    target=_send_data_and_close,
+                    args=(client_socket, client_address, request_str, data_cb),
+                    daemon=True,
+                ).start()
+                answered_elsewhere = True
+            else:
+                _send_data(client_socket, request_str, data_cb)
         else:
             # handle action
             header = request_str.split(' ')[0]
@@ -284,7 +303,8 @@ def handle_client_connection(client_socket, client_address, data_cb=None, action
         print(f"[{time.strftime('%H:%M:%S')}] Error handling client {client_address}: {e}")
         raise
     finally:
-        client_socket.close()
+        if not answered_elsewhere:
+            client_socket.close()
 
 def _stop_requested(stop_flag):
     if hasattr(stop_flag, "is_set"):

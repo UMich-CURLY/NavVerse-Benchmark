@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<defs>
+  <linearGradient id="nvbg" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="#2c4967"/><stop offset="1" stop-color="#101827"/></linearGradient>
+  <radialGradient id="nvglow" cx="0.5" cy="1" r="0.8"><stop offset="0" stop-color="#fcd34d" stop-opacity="0.55"/><stop offset="1" stop-color="#fcd34d" stop-opacity="0"/></radialGradient>
+  <clipPath id="nvtile"><rect width="128" height="128" rx="28"/></clipPath>
+</defs>
+<g clip-path="url(#nvtile)">
+  <rect width="128" height="128" fill="url(#nvbg)"/>
+  <!-- background skyline -->
+  <path d="M40 92V56h10v-6h12v42zM68 92V26h7v-6h4v6h7v66zM92 92V48h12v-6h12v50z" fill="#2f4c6b"/>
+  <rect x="72" y="32" width="4" height="5" rx="1" fill="#22384f"/><rect x="80" y="32" width="4" height="5" rx="1" fill="#22384f"/><rect x="72" y="40" width="4" height="5" rx="1" fill="#22384f"/><rect x="80" y="40" width="4" height="5" rx="1" fill="#22384f"/><rect x="72" y="48" width="4" height="5" rx="1" fill="#22384f"/><rect x="80" y="48" width="4" height="5" rx="1" fill="#fcd34d" opacity="0.85"/><rect x="72" y="56" width="4" height="5" rx="1" fill="#22384f"/><rect x="80" y="56" width="4" height="5" rx="1" fill="#22384f"/><rect x="72" y="64" width="4" height="5" rx="1" fill="#22384f"/><rect x="80" y="64" width="4" height="5" rx="1" fill="#22384f"/><rect x="72" y="72" width="4" height="5" rx="1" fill="#fcd34d" opacity="0.85"/><rect x="80" y="72" width="4" height="5" rx="1" fill="#22384f"/><rect x="72" y="80" width="4" height="5" rx="1" fill="#22384f"/><rect x="80" y="80" width="4" height="5" rx="1" fill="#22384f"/>
+  <rect x="96" y="52" width="4" height="5" rx="1" fill="#22384f"/><rect x="103" y="52" width="4" height="5" rx="1" fill="#22384f"/><rect x="110" y="52" width="4" height="5" rx="1" fill="#22384f"/><rect x="96" y="61" width="4" height="5" rx="1" fill="#22384f"/><rect x="103" y="61" width="4" height="5" rx="1" fill="#22384f"/><rect x="110" y="61" width="4" height="5" rx="1" fill="#fcd34d" opacity="0.85"/><rect x="96" y="70" width="4" height="5" rx="1" fill="#22384f"/><rect x="103" y="70" width="4" height="5" rx="1" fill="#22384f"/><rect x="110" y="70" width="4" height="5" rx="1" fill="#22384f"/><rect x="96" y="79" width="4" height="5" rx="1" fill="#22384f"/><rect x="103" y="79" width="4" height="5" rx="1" fill="#22384f"/><rect x="110" y="79" width="4" height="5" rx="1" fill="#22384f"/>
+  <rect x="44" y="60" width="4" height="5" rx="1" fill="#22384f"/><rect x="52" y="60" width="4" height="5" rx="1" fill="#22384f"/><rect x="44" y="69" width="4" height="5" rx="1" fill="#22384f"/><rect x="52" y="69" width="4" height="5" rx="1" fill="#22384f"/><rect x="44" y="78" width="4" height="5" rx="1" fill="#22384f"/><rect x="52" y="78" width="4" height="5" rx="1" fill="#22384f"/>
+  <!-- foreground building with the doorway -->
+  <path d="M6 92V38h34v54z" fill="#4a7099"/>
+  <rect x="4" y="35" width="38" height="4" rx="1" fill="#5b82ab"/>
+  <rect x="11" y="45" width="6" height="7" rx="1" fill="#26384d"/><rect x="20" y="45" width="6" height="7" rx="1" fill="#26384d"/><rect x="29" y="45" width="6" height="7" rx="1" fill="#fcd34d" opacity="0.85"/><rect x="11" y="56" width="6" height="7" rx="1" fill="#26384d"/><rect x="20" y="56" width="6" height="7" rx="1" fill="#26384d"/><rect x="29" y="56" width="6" height="7" rx="1" fill="#26384d"/><rect x="11" y="67" width="6" height="7" rx="1" fill="#26384d"/><rect x="20" y="67" width="6" height="7" rx="1" fill="#26384d"/><rect x="29" y="67" width="6" height="7" rx="1" fill="#26384d"/>
+  <!-- street -->
+  <rect y="92" width="128" height="36" fill="#17263a"/>
+  <rect y="92" width="128" height="2.5" fill="#5b82ab" opacity="0.7"/>
+  <!-- doorway -->
+  <ellipse cx="22" cy="92" rx="14" ry="8" fill="url(#nvglow)"/>
+  <rect x="16" y="74" width="12" height="18" rx="1.5" fill="#eef4ff"/>
+  <rect x="18" y="76" width="8" height="16" rx="0.8" fill="#fcd34d"/>
+  <!-- route -->
+  <path d="M22 98 C 36 114, 70 114, 88 104 S 104 92, 105 86" fill="none" stroke="#eef4ff" stroke-width="4.2" stroke-linecap="round" stroke-dasharray="0.1 8.6"/>
+  <circle cx="22" cy="97" r="4.6" fill="#2563eb" stroke="#eef4ff" stroke-width="2.4"/>
+  <g transform="translate(105 84)"><path d="M0 0c-8.4-9.4-12-15.2-12-20.4a12 12 0 0 1 24 0c0 5.2-3.6 11-12 20.4z" fill="#d97706" stroke="#eef4ff" stroke-width="2.6" stroke-linejoin="round"/><circle cx="0" cy="-20.4" r="4.2" fill="#eef4ff"/></g>
+</g>
+</svg>

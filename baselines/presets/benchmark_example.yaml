@@ -1,0 +1,4 @@
+extends: benchmark_smoke
+description: Minimal example agent on one Test500 episode.
+arguments:
+  agent: Example

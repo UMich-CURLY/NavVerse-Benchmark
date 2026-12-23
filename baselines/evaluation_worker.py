@@ -1,8 +1,9 @@
 import io
+from copy import copy
 import multiprocessing as mp
 import math
 import os
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 import ray
 import socket
 import threading
@@ -13,7 +14,9 @@ import torch
 import imageio
 import numpy as np
 from navverse.termination_cfg import DEFAULT_EPISODE_TIMEOUT_S
+from navverse.spl import reported_spl
 from navverse.utils.socket_client import request_data, send_message, extract_tf_dict, match_tf_key
+from baselines.multi_env import envs_per_sim
 from baselines.utils.bev_video import BEVVideoRenderer, append_bev_panels_to_frames
 from baselines.utils.camera import Camera, warp_to_pi
 from baselines.utils.logging import setup_tee
@@ -74,6 +77,8 @@ class EvaluationWorker(mp.Process):
         self.wait_for_action = False
         self.wait_for_action_start_time = 0
         self.wait_for_action_start_sim_time = None
+        self.action_wait_samples = []
+        self.last_action_trace_step = None
         self.wait_for_action_mode = None
         self.timed_action_duration_s = None
         self.waiting_for_stop_termination = False
@@ -83,6 +88,7 @@ class EvaluationWorker(mp.Process):
         self.last_progress_report_time = 0.0
         self.last_status_log_time = 0.0
         self.last_action_status = None
+        self.agent_decision_pause_count = 0
         self.server_error_streak_message = None
         self.server_error_streak_count = 0
         self.action_history = {}
@@ -359,7 +365,7 @@ class EvaluationWorker(mp.Process):
         if action is not None:
             action_name = self.get_action_name(**action)
         if action_name is not None:
-            self.action_history[self.agent.l_step] = action
+            self._record_action(action, action_name)
         self.trajectory[self.agent.l_step] = self.body_pose.tolist()
         if (
             action_name is not None
@@ -376,6 +382,7 @@ class EvaluationWorker(mp.Process):
                     self.obs["rgb_dict"].get("third_person"),
                     self.agent.l_step,
                     action_name,
+                    **self._policy_video_overlay(action),
                 )
             )
         if not self.args.foxglove:
@@ -497,6 +504,34 @@ class EvaluationWorker(mp.Process):
         #     depth_data = {"type": "image", "channel_name": "depth", "image": depth_vis}
         #     self.foxglove_log_queue.put(depth_data)
 
+    def _policy_video_overlay(self, action):
+        path = action.get("policy_trajectory") or action.get("timed_trajectory")
+        camera_tf = (self.obs.get("camera_tfs") or {}).get("third_person")
+        hfov = (self.obs.get("hfov_dict") or {}).get("third_person", self.obs.get("hfov"))
+        if not path or not camera_tf or hfov is None:
+            return {}
+        transform = camera_tf["transform"]
+        local_pose = Camera.parse_pose(
+            position=[transform["translation"][key] for key in ("x", "y", "z")],
+            quat_xyzw=[transform["rotation"][key] for key in ("x", "y", "z", "w")],
+        )
+        return {
+            "policy_waypoints": path["waypoints"],
+            "robot_pose": self.body_pose,
+            "camera_pose": self.body_pose @ local_pose,
+            "hfov_deg": hfov,
+            "robot_height": self.obs.get("robot_height", 0.61),
+            "commanded_points": len((action.get("timed_trajectory") or {}).get("waypoints", [])),
+        }
+
+    def _record_action(self, action, action_name):
+        step = self.agent.l_step
+        if (step in self.action_history and action_name == "STOP"
+                and getattr(self.agent, "stop_source", None) == "decision_limit"):
+            self.termination_action = action
+        else:
+            self.action_history[step] = action
+
     def _forward_queue(self, source, target):
         while not self.evaluation_over.is_set():
             try:
@@ -506,6 +541,218 @@ class EvaluationWorker(mp.Process):
                 continue
             except Exception as e:
                 print(f"Error forwarding queue: {e}")
+
+    def _reset_episode_state(self):
+        if not self.initialized:
+            self.agent = self.load_agent()
+            self.initialized = True
+        self.log(f"Resetting agent at {time.strftime('%H:%M:%S')}")
+        episode_start_time = time.time()
+        self.agent.reset()
+        self.payload = {}
+        self.obs = {"timestamp": None}
+        self.body_pose = None
+        self.action_history = {}
+        self.termination_action = None
+        self.trajectory = {}
+        self.pose_history = []
+        self.modern_video_samples = []
+        self.parquet_rows = []
+        self.waiting_for_stop_termination = False
+        self.wait_for_action = False
+        self.wait_for_action_start_time = 0
+        self.wait_for_action_start_sim_time = None
+        self.wait_for_action_mode = None
+        self.timed_action_duration_s = None
+        self.target_waypoint = None
+        self.last_action_status = None
+        self.agent_decision_pause_count = 0
+        self.forward_heading_yaw = None
+        self.server_error_streak_message = None
+        self.server_error_streak_count = 0
+        self.runtime = {}
+        self.reset_flag.clear()
+        return episode_start_time
+
+    def _record_runtime(self, name, started):
+        entry = self.runtime.setdefault(name, {"calls": 0, "total_s": 0.0})
+        entry["calls"] += 1
+        entry["total_s"] += time.perf_counter() - started
+
+    def _pause_sim_for_agent_decision(self):
+        if not getattr(self.args, "pause_sim_while_agent_thinks", False):
+            return
+        message = {}
+        index = getattr(self.args, "evaluation_env_index", None)
+        if index is not None:
+            message["env_index"] = index
+        try:
+            send_message("PAUSE_FOR_AGENT_DECISION", message, self.args.host, self.args.port)
+            self.agent_decision_pause_count += 1
+        except Exception as exc:
+            self.log(f"Failed to pause simulation for policy decision: {exc}", level="warning")
+
+    def _yield_to_simulator(self):
+        """While the robot moves, do not let state requests take the simulator's Python time from its steps."""
+        if self.wait_for_action or self.waiting_for_stop_termination:
+            time.sleep(.005)
+
+    def _evaluate_observation(self):
+        # get obs
+        started = time.perf_counter()
+        obs = self.get_obs()
+        self._record_runtime("observation_and_action_wait", started)
+        if obs is None:
+            self._periodic_status("no_obs")
+            self.log("No obs received, skipping", level="debug")
+            return
+        self.obs = obs
+        if self.waiting_for_stop_termination:
+            self._periodic_status("waiting_for_stop_termination")
+            return
+
+        # update agent and get action
+        started = time.perf_counter()
+        action = self.agent.act(obs)
+        self._record_runtime("agent_inference", started)
+        started = time.perf_counter()
+        self.update_vis(action)
+        self.record_parquet_step(action)
+        self.report_agent_progress(action=action, reason="agent step")
+        self._record_runtime("observation_recording", started)
+        if action is not None:
+            # check if episode is over
+            if self._is_stop_action(action.get("action", None)):
+                if self.args.continuous:
+                    self.log("Agent is in continuous mode, continuing after stop action")
+                else:
+                    self.log("Agent sent a stop action, waiting for final simulator metrics")
+                    self.waiting_for_stop_termination = True
+            # send action
+            self.action = action
+            self.send_action(**action, verbose=True)
+            self.last_action_send_time = time.time()
+        else:
+            self._periodic_status("no_action")
+
+    def _uses_multiple_envs(self):
+        return envs_per_sim(self.args) > 1
+
+    def _new_env_context(self, index):
+        args = copy(self.args)
+        args.evaluation_env_index = index
+        args.agent_index = args.process_label * envs_per_sim(args) + index
+        context = EvaluationWorker(args, self.task_queue, self.result_queue,
+                                   self.ray_step_data_queue, self.ray_foxglove_log_queue,
+                                   progress_queue=self.progress_queue,
+                                   episode_controller=self.episode_controller)
+        context.evaluation_over = self.evaluation_over
+        context.step_data_queue = self.step_data_queue
+        context.foxglove_log_queue = self.foxglove_log_queue
+        return context
+
+    def _load_evaluation_batch(self, tasks):
+        labels = [task["episode_label"] for task in tasks]
+        if self.episode_controller is not None:
+            ray.get(self.episode_controller.ensure_worker_batch.remote(self.args.process_label, tasks))
+        else:
+            send_message(
+                "EPISODE_BATCH",
+                {"episode_labels": labels, "independent": True},
+                self.args.host, self.args.port,
+            )
+        deadline = time.monotonic() + 300
+        while time.monotonic() < deadline:
+            payload = self._request_payload("GET_EVALUATION_BATCH")
+            if payload and payload.get("episode_labels") == labels and payload.get("ready"):
+                actual = payload["protocol"]
+                if (actual["num_envs"], actual["waiting"]) != (envs_per_sim(self.args), "independent"):
+                    raise RuntimeError(f"Actual simulator protocol mismatch: {actual}")
+                return
+            time.sleep(.1)
+        raise TimeoutError(f"Simulator did not load evaluation batch {labels}")
+
+    def _begin_env_episode(self, task):
+        """Expect this episode in this environment, with a fresh agent state; returns the start time."""
+        self.expected_episode = task["episode_label"]
+        self.scene_id = task["scene_id"]
+        self.last_timestamp = None
+        self.wrong_episode_count = 0
+        return self._reset_episode_state()
+
+    def _save_env_episode(self, start):
+        self.save_result({
+            "episode_duration": time.time() - start,
+            "evaluation_env_index": self.args.evaluation_env_index,
+            "evaluation_worker_class": "EvaluationWorker",
+        })
+
+    def _load_env_episode(self, task):
+        """Give this environment another episode of the loaded scene while the others keep running."""
+        index, label = self.args.evaluation_env_index, task["episode_label"]
+        send_message("EPISODE_SLOT", {"slot": index, "episode_label": label}, self.args.host, self.args.port)
+        deadline = time.monotonic() + 300
+        while time.monotonic() < deadline and not self.evaluation_over.is_set():
+            # The unindexed request: this environment itself does not answer while it loads.
+            try:
+                status = request_data(self.args.host, self.args.port, request_type="GET_EVALUATION_BATCH", verbose=False)
+            except OSError:
+                status = None
+            if status and status.get("ready") and status["episode_labels"][index] == label \
+                    and index not in status["loading_slots"]:
+                return
+            time.sleep(.1)
+        raise TimeoutError(f"Simulator did not start {label} in environment {index}")
+
+    def _run_env_episodes(self, task, saving, failed):
+        """Thread of one environment: its agent plays the scene's episodes until none is left."""
+        try:
+            while True:
+                start = self._begin_env_episode(task)
+                while not self.reset_flag.is_set():
+                    if self.evaluation_over.is_set():
+                        return
+                    self._evaluate_observation()
+                    self._yield_to_simulator()
+                with saving:  # video rendering is not thread-safe
+                    self._save_env_episode(start)
+                if failed.is_set():
+                    return
+                task = self.task_queue.claim_next(self.args.process_label, task["scene_id"])
+                if task is None:
+                    return
+                self._load_env_episode(task)
+        except BaseException:
+            failed.set()
+            raise
+
+    def _run_independent_envs(self):
+        """One agent per environment. They think and act independently, see BatchedEvaluation."""
+        contexts = [self._new_env_context(index) for index in range(envs_per_sim(self.args))]
+        saving, failed = threading.Lock(), threading.Event()
+        scene = None
+        try:
+            for context in contexts:
+                context.agent = context.load_agent()
+                context.initialized = True
+            with ThreadPoolExecutor(len(contexts), initializer=torch.cuda.set_device,
+                                    initargs=(self.args.gpu_id,)) as pool:
+                while not self.evaluation_over.is_set():
+                    tasks = self.task_queue.get_tasks(self.args.process_label, len(contexts), scene)
+                    if not tasks:
+                        return
+                    self._load_evaluation_batch(tasks)
+                    futures = [pool.submit(context._run_env_episodes, task, saving, failed)
+                               for context, task in zip(contexts, tasks)]
+                    # After a failure the other environments still finish the episodes they are in.
+                    wait(futures)
+                    for future in futures:
+                        future.result()
+                    scene = tasks[0]["scene_id"]
+        finally:
+            for context in contexts:
+                if context.agent is not None:
+                    context.agent.shutdown()
 
     def run(self):
         # Start forwarding threads
@@ -530,7 +777,10 @@ class EvaluationWorker(mp.Process):
             if torch.cuda.is_available():
                 torch.cuda.set_device(args.gpu_id)
             else:
-                self.log("No GPU available, exiting...", level="error")
+                raise RuntimeError("No GPU available for evaluation")
+            if self._uses_multiple_envs():
+                self._run_independent_envs()
+                self.evaluation_over.set()
                 return
             while not self.evaluation_over.is_set():
                 # reset agent if needed
@@ -544,63 +794,10 @@ class EvaluationWorker(mp.Process):
                     else:
                         if not self.load_next_task():
                             break
-                    if not self.initialized:
-                        self.agent = self.load_agent()
-                        self.initialized = True
-                    self.log(f"Resetting agent at {time.strftime('%H:%M:%S')}")
-                    episode_start_time = time.time()
-                    self.agent.reset()
-                    self.action_history = {}
-                    self.trajectory = {}
-                    self.pose_history = []
-                    self.modern_video_samples = []
-                    self.parquet_rows = []
-                    self.waiting_for_stop_termination = False
-                    # Clear stale action-wait state from the previous episode so the
-                    # new episode does not deadlock comparing the fresh spawn pose
-                    # against the prior target waypoint until wall_time timeout.
-                    self.wait_for_action = False
-                    self.wait_for_action_start_time = 0
-                    self.wait_for_action_start_sim_time = None
-                    self.wait_for_action_mode = None
-                    self.timed_action_duration_s = None
-                    self.target_waypoint = None
-                    self.last_action_status = None
-                    self.forward_heading_yaw = None
-                    self.server_error_streak_message = None
-                    self.server_error_streak_count = 0
-                    self.reset_flag.clear()
+                    episode_start_time = self._reset_episode_state()
 
-                # get obs
-                obs = self.get_obs()
-                if obs is None:
-                    self._periodic_status("no_obs")
-                    self.log("No obs received, skipping", level="debug")
-                    continue
-                self.obs = obs
-                if self.waiting_for_stop_termination:
-                    self._periodic_status("waiting_for_stop_termination")
-                    continue
-
-                # update agent and get action
-                action = self.agent.act(obs)
-                self.update_vis(action)
-                self.record_parquet_step(action)
-                self.report_agent_progress(action=action, reason="agent step")
-                if action is not None:
-                    # check if episode is over
-                    if self._is_stop_action(action.get("action", None)):
-                        if self.args.continuous:
-                            self.log("Agent is in continuous mode, continuing after stop action")
-                        else:
-                            self.log("Agent sent a stop action, waiting for final simulator metrics")
-                            self.waiting_for_stop_termination = True
-                    # send action
-                    self.action = action
-                    self.send_action(**action, verbose=True)
-                    self.last_action_send_time = time.time()
-                else:
-                    self._periodic_status("no_action")
+                self._evaluate_observation()
+                self._yield_to_simulator()
         except Exception as e:
             run_error = e
             self.log(f"Error: {e}")
@@ -621,6 +818,9 @@ class EvaluationWorker(mp.Process):
 
     def _request_payload(self, request_type):
         args = self.args
+        index = getattr(args, "evaluation_env_index", None)
+        if index is not None:
+            request_type = f"{request_type}:{index}"
         try:
             return request_data(args.host, args.port, request_type=request_type, verbose=False)
         except socket.timeout:
@@ -696,16 +896,21 @@ class EvaluationWorker(mp.Process):
             "sim_time": payload.get("sim_time"),
             "sim_step": payload.get("sim_step"),
             "step_dt": payload.get("step_dt"),
+            "sim_command": payload.get("command"),
             "metrics": payload.get("metrics", {}),
             "timed_trajectory_status": payload.get("timed_trajectory_status"),
+            "timed_velocity_status": payload.get("timed_velocity_status"),
         })
         self.camera = Camera(self.args, no_init_pose=True)
         self.body_pose = self.camera.get_pose_agent(position=position, quat_xyzw=rotation)
+        was_waiting_for_action = self.wait_for_action
         self.wait_for_action = not self.check_action_status(self.body_pose)
         self._record_pose_sample("sim_state")
         if self.wait_for_action:
             self._periodic_status("waiting_action_state")
             return True
+        if was_waiting_for_action:
+            self._pause_sim_for_agent_decision()
         return False
 
     def get_obs(self):
@@ -894,6 +1099,7 @@ class EvaluationWorker(mp.Process):
             if not hasattr(self, "payload"):
                 self.payload = {}
             self.payload.update(payload)
+            self._capture_terminal_observation(payload)
             self.waiting_for_stop_termination = False
             self.reset_flag.set()
             return None
@@ -904,6 +1110,21 @@ class EvaluationWorker(mp.Process):
             self._periodic_status("no_payload_from_server")
             # self.log("Received empty or invalid payload from server.", level="info")
         return obs
+
+    def _capture_terminal_observation(self, payload):
+        if getattr(self.args, "evaluation_env_index", None) is None:
+            return
+        position, rotation = self._pose_from_payload(payload)
+        if position is not None and rotation is not None:
+            self.camera = Camera(self.args, no_init_pose=True)
+            self.body_pose = self.camera.get_pose_agent(position=position, quat_xyzw=rotation)
+            self.trajectory[self.agent.l_step] = self.body_pose.tolist()
+        images = payload.get("rgb_images") or {}
+        if images.get("pov") is not None and not self.modern_video_samples and self.args.save_video:
+            self.modern_video_samples.append(capture_modern_video_sample(
+                images["pov"], images.get("third_person"), self.agent.l_step,
+                payload["terminations"]["termination_reason"],
+            ))
 
     def _handle_server_error_payload(self, payload):
         message = str(payload.get("message") or "Unknown error")
@@ -993,8 +1214,10 @@ class EvaluationWorker(mp.Process):
         else:
             return False
     
-    def get_action_name(self, vel=None, waypoint=None, timed_trajectory=None, transform=None, action=None, **kwargs):
-        if vel is not None:
+    def get_action_name(self, vel=None, waypoint=None, timed_trajectory=None, timed_velocity=None, transform=None, action=None, **kwargs):
+        if timed_velocity is not None:
+            return f"velocity {timed_velocity['velocity']} for {timed_velocity['duration_s']}s"
+        elif vel is not None:
             return f"vx: {vel[0]}, vy: {vel[1]}, vw: {vel[2]}"
         elif waypoint is not None:
             return f"{len(waypoint)} waypoints, next waypoint: {waypoint[0]}"
@@ -1016,10 +1239,20 @@ class EvaluationWorker(mp.Process):
         else:
             return "None"
     
-    def send_action(self, vel=None, waypoint=None, timed_trajectory=None, transform=None, action=None, action_args=None, verbose=False, **kwargs):
+    def send_action(self, vel=None, waypoint=None, timed_trajectory=None, timed_velocity=None, transform=None, action=None, action_args=None, verbose=False, **kwargs):
         args = self.args
         # Handle stop action
-        if timed_trajectory is not None:
+        if timed_velocity is not None:
+            velocity = np.asarray(timed_velocity.get("velocity"), dtype=float)
+            duration_s = float(timed_velocity.get("duration_s", 0.0))
+            if velocity.shape != (3,) or not np.isfinite(velocity).all():
+                raise ValueError("timed_velocity requires three finite velocity components")
+            if not np.isfinite(duration_s) or duration_s <= 0.0:
+                raise ValueError("timed_velocity requires a positive finite duration_s")
+            self.set_wait_for_timed_trajectory(duration_s, mode="timed_velocity")
+            msg_type = "TIMED_VELOCITY"
+            msg = {"velocity": velocity.tolist(), "duration_s": duration_s}
+        elif timed_trajectory is not None:
             points = np.asarray(timed_trajectory.get("waypoints"), dtype=float)
             dt = float(timed_trajectory.get("dt", 0.0))
             if points.ndim != 2 or points.shape[1] != 3 or len(points) == 0:
@@ -1030,7 +1263,8 @@ class EvaluationWorker(mp.Process):
             msg_type = "TIMED_TRAJECTORY"
             msg = {"waypoints": points.tolist(), "dt": dt}
         elif waypoint is not None:
-            if self.args.agent == "GPT" and len(waypoint) == 1:
+            if len(waypoint) == 1:
+                # Astra emits one goal waypoint per action and must await it before replanning.
                 self.set_wait_for_action(waypoint[0])
             msg_type = "WAYPOINT"
             msg = {"waypoint": waypoint}
@@ -1069,6 +1303,9 @@ class EvaluationWorker(mp.Process):
 
         if action_args is not None and isinstance(action_args, dict):
             msg.update(action_args)
+        index = getattr(args, "evaluation_env_index", None)
+        if index is not None:
+            msg["env_index"] = index
 
         if not args.disable_action:
             retry_count = 0
@@ -1087,13 +1324,15 @@ class EvaluationWorker(mp.Process):
             if verbose:
                 self.log(
                     f"Action sent: {msg_type} "
-                    f"{self.get_action_name(vel=vel, waypoint=waypoint, timed_trajectory=timed_trajectory, transform=transform, action=action)}",
+                    f"{self.get_action_name(vel=vel, waypoint=waypoint, timed_trajectory=timed_trajectory, timed_velocity=timed_velocity, transform=transform, action=action)}",
                     level="info",
                 )
     
     def set_wait_for_action(self, target_waypoint):
         self.wait_for_action_start_time = time.time()
         self.wait_for_action_start_sim_time = None
+        self.action_wait_samples = []
+        self.last_action_trace_step = None
         self.wait_for_action_mode = "waypoint"
         self.timed_action_duration_s = None
         self.target_waypoint = target_waypoint
@@ -1101,8 +1340,7 @@ class EvaluationWorker(mp.Process):
         target_diff = [self.target_waypoint[i] - start_waypoint[i] for i in range(3)]
         target_diff[2] = warp_to_pi(target_diff[2])
         self.wait_for_action_ignores_position = (
-            self.args.agent != "GPT"
-            and np.linalg.norm(target_diff[:2]) <= 0.02
+            np.linalg.norm(target_diff[:2]) <= 0.02
             and abs(target_diff[2]) > np.deg2rad(1.0)
         )
         self.wait_for_action = True
@@ -1114,16 +1352,16 @@ class EvaluationWorker(mp.Process):
             "started_sim_time": self.wait_for_action_start_sim_time,
         }
 
-    def set_wait_for_timed_trajectory(self, duration_s):
+    def set_wait_for_timed_trajectory(self, duration_s, mode="timed_trajectory"):
         self.wait_for_action_start_time = time.time()
         self.wait_for_action_start_sim_time = None
-        self.wait_for_action_mode = "timed_trajectory"
+        self.wait_for_action_mode = mode
         self.timed_action_duration_s = float(duration_s)
         self.target_waypoint = None
         self.wait_for_action = True
         self.last_action_status = {
             "status": "pending",
-            "mode": "timed_trajectory",
+            "mode": mode,
             "duration_s": self.timed_action_duration_s,
             "started_wall_time": self.wait_for_action_start_time,
             "started_sim_time": None,
@@ -1131,7 +1369,8 @@ class EvaluationWorker(mp.Process):
 
     def _check_timed_trajectory_status(self):
         wall_elapsed = time.time() - self.wait_for_action_start_time
-        status = self.obs.get("timed_trajectory_status") or {}
+        mode = self.wait_for_action_mode
+        status = self.obs.get(f"{mode}_status") or {}
         start_sim_time = status.get("start_sim_time")
         duration_s = float(status.get("duration_s", self.timed_action_duration_s or 0.0))
         current_sim_time = self.obs.get("sim_time")
@@ -1140,12 +1379,13 @@ class EvaluationWorker(mp.Process):
             self.wait_for_action_start_sim_time = float(start_sim_time)
             sim_elapsed = max(0.0, float(current_sim_time) - float(start_sim_time))
         complete = status.get("reason") == "completed" or (
-            sim_elapsed is not None and duration_s > 0.0 and sim_elapsed >= duration_s
+            mode == "timed_trajectory"
+            and sim_elapsed is not None and duration_s > 0.0 and sim_elapsed >= duration_s
         )
         if complete:
             self.last_action_status = {
                 "status": "complete",
-                "mode": "timed_trajectory",
+                "mode": mode,
                 "timed_out": False,
                 "wall_elapsed": wall_elapsed,
                 "sim_elapsed": sim_elapsed,
@@ -1160,7 +1400,7 @@ class EvaluationWorker(mp.Process):
         if wall_elapsed > wall_timeout:
             self.last_action_status = {
                 "status": "timeout",
-                "mode": "timed_trajectory",
+                "mode": mode,
                 "timed_out": True,
                 "timeout_source": "wall_time",
                 "wall_elapsed": wall_elapsed,
@@ -1172,7 +1412,7 @@ class EvaluationWorker(mp.Process):
             return True
         self.last_action_status = {
             "status": "pending",
-            "mode": "timed_trajectory",
+            "mode": mode,
             "timed_out": False,
             "wall_elapsed": wall_elapsed,
             "sim_elapsed": sim_elapsed,
@@ -1181,11 +1421,83 @@ class EvaluationWorker(mp.Process):
         }
         return False
 
+    def _action_wait_control_summary(self):
+        samples = self.action_wait_samples
+        if len(samples) < 2:
+            return {"sample_count": len(samples)}
+
+        elapsed = max(0.0, samples[-1]["sim_time"] - samples[0]["sim_time"])
+        positions = [np.asarray(sample["position"], dtype=float) for sample in samples]
+        segment_lengths = [
+            float(np.linalg.norm(current - previous))
+            for previous, current in zip(positions, positions[1:])
+        ]
+        command_speeds = []
+        command_yaw_rates = []
+        collision_samples = []
+        for sample in samples:
+            if sample.get("collision") is not None:
+                collision_samples.append(float(sample["collision"]))
+            command = sample.get("command")
+            if command is None:
+                continue
+            command = np.asarray(command, dtype=float).reshape(-1)
+            if command.size >= 2:
+                command_speeds.append(float(np.linalg.norm(command[:2])))
+            if command.size >= 3:
+                command_yaw_rates.append(float(command[2]))
+
+        path_length = float(sum(segment_lengths))
+        commanded_xy_duration = 0.0
+        no_progress_xy_duration = 0.0
+        for index, (previous, current) in enumerate(zip(samples, samples[1:])):
+            dt = max(0.0, float(current["sim_time"]) - float(previous["sim_time"]))
+            command = previous.get("command")
+            if command is None:
+                continue
+            command = np.asarray(command, dtype=float).reshape(-1)
+            if command.size < 2 or np.linalg.norm(command[:2]) < 0.35:
+                continue
+            commanded_xy_duration += dt
+            if segment_lengths[index] < 0.005:
+                no_progress_xy_duration += dt
+        summary = {
+            "sample_count": len(samples),
+            "sampled_sim_seconds": float(elapsed),
+            "actual_xy_path_m": path_length,
+            "actual_xy_net_displacement_m": float(
+                np.linalg.norm(positions[-1] - positions[0])
+            ),
+            "actual_xy_speed_mps": path_length / elapsed if elapsed > 0.0 else None,
+            "commanded_xy_duration_s": float(commanded_xy_duration),
+            "no_progress_xy_duration_s": float(no_progress_xy_duration),
+            "no_progress_xy_ratio": (
+                float(no_progress_xy_duration / commanded_xy_duration)
+                if commanded_xy_duration > 0.0
+                else None
+            ),
+            "possible_blocked_motion": bool(
+                commanded_xy_duration >= 0.5
+                and no_progress_xy_duration / commanded_xy_duration >= 0.5
+            ),
+        }
+        if command_speeds:
+            summary["command_xy_speed_mean_mps"] = float(np.mean(command_speeds))
+            summary["command_xy_speed_max_mps"] = float(np.max(command_speeds))
+        if command_yaw_rates:
+            summary["command_yaw_rate_mean_rps"] = float(np.mean(command_yaw_rates))
+            summary["command_yaw_rate_max_abs_rps"] = float(np.max(np.abs(command_yaw_rates)))
+        if collision_samples:
+            summary["collision_tick_count"] = int(sum(value >= 0.5 for value in collision_samples))
+            summary["collision_sample_count"] = len(collision_samples)
+            summary["collision_tick_rate"] = float(np.mean(np.asarray(collision_samples) >= 0.5))
+        return summary
+
     def check_action_status(self, agent_pose):
         """return True if the action is complete or timed out, False otherwise"""
         if not self.wait_for_action:
             return True
-        if self.wait_for_action_mode == "timed_trajectory":
+        if self.wait_for_action_mode in {"timed_trajectory", "timed_velocity"}:
             return self._check_timed_trajectory_status()
         wall_timeout = float(getattr(self.args, "action_wait_timeout_s", None) or DEFAULT_EPISODE_TIMEOUT_S)
         sim_timeout = getattr(self.args, "action_wait_timeout_sim_s", None)
@@ -1224,9 +1536,23 @@ class EvaluationWorker(mp.Process):
         sim_elapsed = None
         if self.wait_for_action_start_sim_time is None and current_sim_time is not None:
             self.wait_for_action_start_sim_time = float(current_sim_time)
-            self.last_action_status["started_sim_time"] = self.wait_for_action_start_sim_time
+            if isinstance(self.last_action_status, dict):
+                self.last_action_status["started_sim_time"] = self.wait_for_action_start_sim_time
         if self.wait_for_action_start_sim_time is not None and current_sim_time is not None:
             sim_elapsed = max(0.0, float(current_sim_time) - float(self.wait_for_action_start_sim_time))
+        current_sim_step = self.obs.get("sim_step")
+        if current_sim_step is None or current_sim_step != self.last_action_trace_step:
+            metrics = self.obs.get("metrics") or {}
+            self.action_wait_samples.append({
+                "sim_step": int(current_sim_step) if current_sim_step is not None else None,
+                "sim_time": float(current_sim_time) if current_sim_time is not None else 0.0,
+                "position": [float(value) for value in curr_waypoint[:2]],
+                "yaw": float(curr_waypoint[2]),
+                "command": self.obs.get("sim_command"),
+                "collision": metrics.get("collision"),
+                "collision_rate": metrics.get("collision_rate"),
+            })
+            self.last_action_trace_step = current_sim_step
         ignore_position = bool(getattr(self, "wait_for_action_ignores_position", False))
         if (not ignore_position) and np.linalg.norm(diff[:2]) > pos_threshold:
             # self.log(f"Waiting for action to complete... pos_diff={np.linalg.norm(diff[:2]):.2f} ({pos_threshold:.2f}), ang_diff={np.rad2deg(diff[2]):.2f} ({np.rad2deg(angle_threshold):.2f})", level="info")
@@ -1234,6 +1560,26 @@ class EvaluationWorker(mp.Process):
         if np.abs(diff[2]) > angle_threshold:
             # self.log(f"Waiting for action to complete... pos_diff={np.linalg.norm(diff[:2]):.2f} ({pos_threshold:.2f}), ang_diff={np.rad2deg(diff[2]):.2f} ({np.rad2deg(angle_threshold):.2f})", level="info")
             action_complete = False
+        blocked_frames = max(1, int(getattr(self.args, "action_wait_blocked_frames", 10)))
+        blocked_window = self.action_wait_samples[-blocked_frames:]
+        blocked_xy_commands = 0
+        for sample in blocked_window:
+            command = sample.get("command")
+            if command is not None and np.linalg.norm(np.asarray(command, dtype=float).reshape(-1)[:2]) >= 0.35:
+                blocked_xy_commands += 1
+        blocked_min_error = float(
+            getattr(self.args, "action_wait_blocked_min_pos_error_m", 0.15)
+        )
+        blocked = (
+            len(blocked_window) >= blocked_frames
+            and np.linalg.norm(diff[:2]) >= blocked_min_error
+            and blocked_xy_commands >= int(np.ceil(0.7 * blocked_frames))
+            and sum(
+                sample.get("collision") is not None
+                and float(sample["collision"]) >= 0.5
+                for sample in blocked_window
+            ) >= int(np.ceil(0.7 * blocked_frames))
+        )
         # print("================================================")
         # print(f"target_waypoint: {self.target_waypoint[:2]}, {np.rad2deg(self.target_waypoint[2])}")
         # print(f"curr_waypoint: {curr_waypoint[:2]}, {np.rad2deg(curr_waypoint[2])}")
@@ -1249,8 +1595,34 @@ class EvaluationWorker(mp.Process):
                 "ignore_position": ignore_position,
                 "pos_error": float(np.linalg.norm(diff[:2])),
                 "yaw_error_deg": float(np.rad2deg(diff[2])),
+                "control_trace": self._action_wait_control_summary(),
             }
             print(f"Action complete after {wall_elapsed} seconds")
+            return True
+        elif blocked:
+            self.last_action_status = {
+                "status": "blocked",
+                "timed_out": False,
+                "blocked_by": "collision_no_progress_proxy",
+                "blocked_sample_count": len(blocked_window),
+                "blocked_xy_command_count": blocked_xy_commands,
+                "wall_elapsed": wall_elapsed,
+                "sim_elapsed": sim_elapsed,
+                "target_waypoint": [float(x) for x in self.target_waypoint],
+                "curr_waypoint": [float(x) for x in curr_waypoint],
+                "ignore_position": ignore_position,
+                "pos_error": float(np.linalg.norm(diff[:2])),
+                "yaw_error_deg": float(np.rad2deg(diff[2])),
+                "control_trace": self._action_wait_control_summary(),
+            }
+            self.log(
+                f"Action blocked by collision/no-progress proxy after {sim_elapsed:.2f} sim seconds.",
+                level="info",
+            )
+            try:
+                send_message("CLEAR_WAYPOINTS", {}, self.args.host, self.args.port)
+            except Exception as exc:
+                self.log(f"Failed to clear blocked waypoint: {exc}", level="warning")
             return True
         else:
             timed_out_by_sim = sim_timeout is not None and sim_elapsed is not None and sim_elapsed > sim_timeout
@@ -1268,6 +1640,7 @@ class EvaluationWorker(mp.Process):
                     "ignore_position": ignore_position,
                     "pos_error": float(np.linalg.norm(diff[:2])),
                     "yaw_error_deg": float(np.rad2deg(diff[2])),
+                    "control_trace": self._action_wait_control_summary(),
                 }
                 self.log(
                     f"Action timeout by {timeout_source}. "
@@ -1275,6 +1648,10 @@ class EvaluationWorker(mp.Process):
                     f"pos_diff={np.linalg.norm(diff[:2]):.2f}, ang_diff={np.rad2deg(diff[2]):.2f}",
                     level="info",
                 )
+                try:
+                    send_message("CLEAR_WAYPOINTS", {}, self.args.host, self.args.port)
+                except Exception as exc:
+                    self.log(f"Failed to clear timed-out waypoint: {exc}", level="warning")
                 return True
             else:
                 self.last_action_status = {
@@ -1300,7 +1677,7 @@ class EvaluationWorker(mp.Process):
                     task = self.task_queue.get_task(args.process_label, self.scene_id)
                     if task is not None:
                         break
-                    if self.task_queue.empty():
+                    if not self.task_queue.has_work_for(args.process_label):
                         break
                 except Exception as e:
                     self.log(f"{e}", level="error")
@@ -1343,6 +1720,10 @@ class EvaluationWorker(mp.Process):
         if self.expected_episode is not None:
             if episode_label != self.expected_episode:
                 self.wrong_episode_count += 1
+                if getattr(self.args, "evaluation_env_index", None) is not None:
+                    if self.wrong_episode_count >= 5:
+                        raise RuntimeError(f"Environment session mismatch: {episode_label} != {self.expected_episode}")
+                    return False
                 if self.wrong_episode_count >= 5:
                     mismatch_count = self.wrong_episode_count
                     self.log(
@@ -1358,7 +1739,8 @@ class EvaluationWorker(mp.Process):
                     self.wrong_episode_count = mismatch_count
                 return False
             else:
-                self.expected_episode = None
+                if getattr(self.args, "evaluation_env_index", None) is None:
+                    self.expected_episode = None
         self.wrong_episode_count = 0
         return True
 
@@ -1411,6 +1793,7 @@ class EvaluationWorker(mp.Process):
             )
         if output_size is not None:
             self.bev_renderer.output_size = output_size
+        self.bev_renderer.fit_content = bool(force)
         frame_steps = self._obs_action_frame_steps(frame_count)
         return self.bev_renderer.render_sequence(
             self.scene_id,
@@ -1462,9 +1845,16 @@ class EvaluationWorker(mp.Process):
             "instruction": self.instruction,
             "instruction_type": self.instruction_type,
             "target_type": self.target_type,
+            "runtime": getattr(self, "runtime", {}),
+            "pause_sim_while_agent_thinks": bool(
+                getattr(args, "pause_sim_while_agent_thinks", False)
+            ),
+            "agent_decision_pause_count": int(self.agent_decision_pause_count),
         }
         if "metrics" in self.payload:
             result.update(self.payload.get("metrics", {}))
+        if "goal_scoring" in self.payload:
+            result["goal_scoring"] = self._jsonable(self.payload["goal_scoring"])
         if "terminations" in self.payload:
             try:
                 result.update(self.payload.get("terminations"))
@@ -1489,6 +1879,8 @@ class EvaluationWorker(mp.Process):
             result.update(info)
         if hasattr(agent, "get_result_info") and callable(agent.get_result_info):
             result.update(agent.get_result_info())
+        result["spl"] = reported_spl(result, result.get("goal_scoring") or {})
+        result.pop("soft_spl", None)
         # save action history and trajectory
         data_dir = f'{args.dump_location}/{args.exp_name}/data'
         os.makedirs(data_dir, exist_ok=True)
@@ -1496,13 +1888,23 @@ class EvaluationWorker(mp.Process):
         with open(episode_data_path, 'w') as f:
             json.dump({
                 "action_history": self.action_history,
+                "terminal_result": self._jsonable(result),
+                "termination_action": getattr(self, "termination_action", None),
                 "trajectory": self.trajectory,
                 "action_test_records": getattr(agent, "action_test_records", None),
+                "video_camera": {
+                    "transforms": self.obs.get("camera_tfs"),
+                    "hfov_deg": self.obs.get("hfov_dict"),
+                    "robot_height": self.obs.get("robot_height"),
+                },
             }, f)
         # save video
         if args.save_video:
             frames = getattr(agent, "vis_frames", {})
-            if has_termination and not any(len(frame_list) > 0 for frame_list in frames.values()):
+            if (has_termination and not self.modern_video_samples
+                    and not any(len(frame_list) > 0 for frame_list in frames.values())):
+                if getattr(args, "evaluation_env_index", None) is not None:
+                    raise RuntimeError(f"Missing real observation video for {self.episode_label}")
                 frames.setdefault("obs_action", []).append(self._make_early_termination_frame())
             bev_images = None
             bev_frame_count = len(frames.get("obs_action") or self.modern_video_samples)
@@ -1573,6 +1975,8 @@ class EvaluationWorker(mp.Process):
                     modern_result = modern_future.result()
                 except Exception as exc:
                     self.log(f"Failed to save modern video: {exc}", level="warning")
+                    if getattr(args, "evaluation_env_index", None) is not None:
+                        raise
                 else:
                     self.log(
                         f"Modern video saved in {modern_result['elapsed_s']:.2f}s to "
@@ -1586,6 +1990,8 @@ class EvaluationWorker(mp.Process):
             if video_save_paths:
                 result["video_save_paths"] = video_save_paths
                 result["video_save_path"] = original_video_save_path or video_save_paths[-1]
+            elif getattr(args, "evaluation_env_index", None) is not None:
+                raise RuntimeError(f"No real video saved for {self.episode_label}")
 
         parquet_save_path = self._save_episode_parquet(result)
         if parquet_save_path is not None:

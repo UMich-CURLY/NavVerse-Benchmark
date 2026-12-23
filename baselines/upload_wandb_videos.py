@@ -52,7 +52,7 @@ def parse_args():
     parser.add_argument("--exp-name", required=True)
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--project", default="navverse-benchmark")
-    parser.add_argument("--entity", default="liandancoin-university-of-michigan")
+    parser.add_argument("--entity", help="defaults to your W&B default entity")
     parser.add_argument("--agent", required=True)
     parser.add_argument("--dump-location", default="./dump")
     parser.add_argument("--episode-labels", default="")

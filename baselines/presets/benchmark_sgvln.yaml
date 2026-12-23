@@ -1,0 +1,24 @@
+description: SG-VLN benchmark with RGB-D mapping and scene-graph planning.
+launcher:
+  conda_env: navverse
+  conda_env_variable: NAVVERSE_SGVLN_ENV
+environment_defaults:
+  HF_HOME: ~/.cache/huggingface
+  GSA_PATH: ${REPO_ROOT}/baselines/submodules/Grounded-Segment-Anything
+arguments:
+  backend: isaac
+  episode_labels: benchmark500
+  agent: SGImagineNav
+  GRADIENT_THRESHOLD: 0.2
+  no_stair_climbing: true
+  map_voxel_size: 0.1
+  map_resolution: 0.1
+  map_size: 80
+  mapping_cameras: pov
+  max_depth: 25.0
+  headless: true
+  agent_vram_gb: 35
+  sim_vram_gb: 30
+argument_env:
+  agent_vram_gb: SGVLN_AGENT_VRAM_GB
+  sim_vram_gb: SGVLN_SIM_VRAM_GB

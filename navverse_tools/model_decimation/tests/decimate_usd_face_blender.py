@@ -1,7 +1,6 @@
 # Usage: blender --background --python tests/decimate_usd_face_blender.py
 
 ## Author: Po-Hsun Chang
-## Contact: pohsun@umich.edu
 
 import bpy
 import os

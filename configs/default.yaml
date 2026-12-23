@@ -225,14 +225,22 @@ waypoint_follower:
       - 0.7
       - 0.1
       - 1.2
+      final_min_vel:
+      - 0.0
+      - 0.0
+      - 0.0
+      kd:
+      - 0.5
+      - 0.5
+      - 0.5
       kp:
       - 5.0
       - 1.5
       - 10.0
       arrive_dist: 0.12
       arrive_yaw_deg: 7.0
-      term_dist: 0.12
-      term_yaw_deg: 7.0
+      term_dist: 0.02
+      term_yaw_deg: 1.0
       lookahead_distance: 0.0
       prefer_forward: false
       lateral_deadband: 0.0

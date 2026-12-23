@@ -1,5 +1,4 @@
 ## Author: Po-Hsun Chang
-## Contact: pohsun@umich.edu
 ## Usage (run from repo root): python remove_prim.py --input_folder navverse_data/grscenes_home_raw/scenes/ --prim_name GroundPlane --amount 1
 
 from pxr import Usd

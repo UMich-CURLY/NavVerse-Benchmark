@@ -2,6 +2,7 @@ import argparse
 
 from navverse.launcher.registry import agent_names
 from navverse.termination_cfg import DEFAULT_EPISODE_TIMEOUT_S
+from navverse.vln_args import str2bool
 
 
 def comma_separated_ints(s):
@@ -24,6 +25,9 @@ def get_args(argv=None):
     parser.add_argument('--backend', type=str, default="isaac", help='what backend to use for sending actions')
     parser.add_argument('--host', type=str, default="localhost", help='host name of the perception server')
     parser.add_argument('--port', type=int, default=12300)
+    parser.add_argument('--envs_per_sim', type=int, default=1,
+                        help="episodes of one scene that each simulator runs at the same time, one robot and "
+                             "one agent per episode; works with every agent (Spot only)")
     
     # Logging, loading models, visualization
     parser.add_argument('--log_file', type=str, default="agent.log",
@@ -32,7 +36,7 @@ def get_args(argv=None):
                         help='path to dump models and log (default: ./tmp/)')
     parser.add_argument('--exp_name', type=str, default="isaac",
                         help='experiment name')
-    parser.add_argument('--foxglove', type=bool, default=True,
+    parser.add_argument('--foxglove', type=str2bool, default=True,
                         help="Start Foxglove live visualization")
     parser.add_argument('--foxglove_host', type=str, default="0.0.0.0",
                         help="Foxglove host")
@@ -84,17 +88,22 @@ def get_args(argv=None):
     parser.add_argument('--num_gpu', type=int, default=1, help='number of GPUs to use, 0 for all available GPUs')
     parser.add_argument('--gpu_id', type=int, default=0)
     parser.add_argument('--gpu_assign', type=comma_separated_ints, default=[1], help='number of processes to assign to each GPU')
-    parser.add_argument('--episode_labels', type=str, default="all", help='use specific episode label or key defined in constants')
-    # gui
-    parser.add_argument('--path_npz', type=str, default="./saved_pcd/",
-                        help='path to saved pcd (default: ./saved_pcd/)')
+    parser.add_argument('--episode_labels', type=str, default="all", help='split name, episode label(s), or split:label[,label] for episodes of one split')
+    parser.add_argument(
+        '--pause_sim_while_agent_thinks',
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help='pause simulation after each completed action until the next policy action arrives',
+    )
 
-    
     # Environment, dataset and episode specifications
     parser.add_argument("--task_config", type=str,
                         default='objectnav_hm3d_rgbd_semantic.yaml',
                         help="path to config yaml containing task information")
-    parser.add_argument("--instruction_type", type=str, default="target",
+    parser.add_argument("--task_type", type=str, default="objnav",
+                        choices=["objnav", "vln", "locnav", "placenav"],
+                        help="type of task to simulate")
+    parser.add_argument("--instruction_type", type=str, default=None,
                         choices=["target", "vln"],
                         help="instruction type to select in each episode")
     parser.add_argument("--exp_config", type=str,
@@ -137,15 +146,9 @@ def get_args(argv=None):
     parser.add_argument("--detector", type=str, default="dino", 
                         choices=["yolo", "dino", "none"], 
                         help="If none, no tagging and detection will be used and the SAM will be run in dense sampling mode. ")
-    parser.add_argument("--add_bg_classes", action="store_true", 
-                        help="If set, add background classes (wall, floor, ceiling) to the class set. ")
-    parser.add_argument("--accumu_classes", action="store_true",
-                        help="if set, the class set will be accumulated over frames")
 
 
     # LLM setting
-    parser.add_argument('--vln_mode', type=str, default="vlm_game",
-                        choices=['clip', 'vlm', 'vlm_rank', "vlm_game"])
     # parser.add_argument('--gpt_type', type=int, default=2,
     #                     help="""0: text-davinci-003
     #                             1: gpt-3.5-turbo
@@ -156,10 +159,6 @@ def get_args(argv=None):
 
     parser.add_argument('--scene_graph_prediction_llm', type=str, default="gpt-4o-mini")
     parser.add_argument('--group_caption_vlm', type=str, default="gpt-4o-mini") # gpt-4o-mini, llama3.2-vision
-    parser.add_argument('--ollama_host', type=str, default="http://localhost", help='do not add port, it will be added automatically')
-    parser.add_argument('--ollama_port_start', type=int, default="11888", help='every process will use a different port ollama_port_start+i')
-    parser.add_argument('--vllm_base_url', type=str, default="http://localhost:8002/v1", help='openai compatible api base url for vllm')
-    parser.add_argument('--vllm_model', type=str, default="google/gemma-3-4b-it", help='model name for vllm')
 
     parser.add_argument('--load', type=str, default="0",
                     help="""model path to load,
@@ -222,10 +221,19 @@ def get_args(argv=None):
                         help="external GPT Codex /act endpoint; empty auto-spawns one server per worker")
     parser.add_argument('--gpt_base_port', type=int, default=8300)
     parser.add_argument('--gpt_model', type=str, default="gpt-6-astra")
+    parser.add_argument('--gpt_provider', choices=["codex", "bedrock"], default="codex",
+                        help="GPT backend: ChatGPT/Codex login or Amazon Bedrock")
     parser.add_argument('--gpt_reasoning_effort', choices=["low", "medium", "high", "xhigh", "max"],
                         default="low")
     parser.add_argument('--gpt_server_python', type=str, default="",
                         help="Python with openai-codex installed; falls back to GPT_SERVER_PYTHON or conda env gpt")
+    parser.add_argument('--gpt_bedrock_region', type=str, default="us-west-2")
+    parser.add_argument('--gpt_bedrock_route', choices=["runtime", "mantle"], default="runtime",
+                        help="Bedrock Responses endpoint type")
+    parser.add_argument('--gpt_bedrock_profile', type=str, default="",
+                        help="AWS shared profile used by a locally spawned Bedrock GPT server")
+    parser.add_argument('--gpt_bedrock_endpoint', type=str, default="",
+                        help="optional OpenAI-compatible Bedrock Responses endpoint override")
     parser.add_argument('--gpt_compact_at_fraction', type=float, default=0.70,
                         help="summarize and compact a GPT episode thread at this context-window fraction")
     parser.add_argument('--gpt_request_timeout', type=float, default=None)
@@ -270,10 +278,16 @@ def get_args(argv=None):
                         help="yaw tolerance for Dummy action-test success")
     parser.add_argument('--dummy_action_turn_deg', type=float, default=30.0,
                         help="target yaw change for Dummy TURN_* action tests")
+    parser.add_argument('--dummy_action_sweep_file', type=str, default="",
+                        help="JSON map from episode labels to one Dummy action and step_size")
     parser.add_argument('--action_wait_timeout_s', type=float, default=None,
                         help=f"wall-clock fallback timeout while waiting for a waypoint action; defaults to {DEFAULT_EPISODE_TIMEOUT_S:.0f}s")
     parser.add_argument('--action_wait_timeout_sim_s', type=float, default=2.0,
                         help="sim-time timeout while waiting for a waypoint action; default 2s aborts the wait if the robot can't reach the target within 2 sim-seconds")
+    parser.add_argument('--action_wait_blocked_frames', type=int, default=10,
+                        help="recent collision-proxy samples used to detect a blocked waypoint action")
+    parser.add_argument('--action_wait_blocked_min_pos_error_m', type=float, default=0.15,
+                        help="minimum remaining XY error before a waypoint action can be classified as blocked")
     parser.add_argument('--action_wait_pos_threshold_m', type=float, default=None,
                         help="position tolerance while waiting for a waypoint action; defaults to backend preset")
     parser.add_argument('--action_wait_yaw_threshold_deg', type=float, default=None,
@@ -288,12 +302,8 @@ def get_args(argv=None):
     parser.add_argument("--motion_planner",choices=["astar", "fmm"],default="fmm",help="Select global path planner")
     parser.add_argument('--imagine_nav_planner', default=True,
                         help="if set, the planner will use the Imagine Nav planner which includes exploration and exploitation scores")
-    parser.add_argument('--rl_planner', action="store_true",
-                        help="if set, the planner will use the RL planner")
     parser.add_argument('--no_llm', action="store_true", default=False,
                         help="if set, disable region caption and scene graph prediction")
-    parser.add_argument('--no_deal_stair_spawn', action="store_true",
-                        help="if set, the agent will not deal with case when spawn on stairs")
     parser.add_argument('--early_climb', action="store_true",
                         help="if set, the agent will climb stairs earlier according to the criteria")
     parser.add_argument('--edge_goal', action="store_true",
@@ -307,18 +317,12 @@ def get_args(argv=None):
     parser.add_argument('--disable_action', action="store_true", help='if true, disable action output')
     parser.add_argument('--debug', action="store_true", help='if true, raise exceptions; if false, print exceptions and continue')
     parser.add_argument('--debug_frontier_score', action="store_false", help='label frontier in semantic map and print scores in visualization')
-    parser.add_argument('--skip_frames', type=int, default=0,
-                        help="skip the first n frames")
-    parser.add_argument('--keyboard_actor', action="store_true",
-                        help="if set, the actor will be controlled by the keyboard")
     # parser.add_argument('--stair_climbing_agent', action="store_true")
     # parser.add_argument('--no_resume', action="store_true")
     # parser.add_argument('--stair_aim', type=int, default=1,
     #                     help="upstair=1, downstair=0")
     parser.add_argument('--no_stair_climbing', action="store_true",
                         help="if set, the agent will not climb stairs")
-    parser.add_argument('--save_perception_results', action="store_true",
-                        help="if set, the perception results will be saved")
     parser.add_argument("--gt_perception", action="store_true", help="if set, the gt perception will be generated")
     parser.add_argument("--gt_scenegraph", action="store_true", help="if set, the gt scene graph will be generated")
     parser.add_argument("--gt_goal_position", action="store_true", help="if set, the gt goal position will be given in the obs")
@@ -338,15 +342,13 @@ def get_args(argv=None):
                         help='Radius for local region to compute the height gradient (default: 40)')
     parser.add_argument('--FLOOR_HEIGHT', type=float, default=1.0,
                         help='Height threshold for different floors (default: 1.0)')
-    parser.add_argument('--FLOOR_POINT_THRESHOLD', type=int, default=800,
-                        help='Threshold for new floor detection (default: 800)')
     parser.add_argument('--ACTUAL_CAMERA_HEIGHT', type=float, default=0.7,
                         help='Actual camera height (default: 1.0)')
-    parser.add_argument('--AT_FRONTEIR_THRESHOLD', type=int, default=6,
-                        help='Threshold for the robot to be considered at the goal (default: 6)')
     parser.add_argument('--NEAR_GOAL_DISTANCE', type=float, default=8,
                         help='Threshold for the robot to be considered at the goal (default: 8)')
     # parse arguments
     args, remaining = parser.parse_known_args(argv)
+    if args.instruction_type is None:
+        args.instruction_type = "vln" if args.task_type == "vln" else "target"
 
     return args, remaining

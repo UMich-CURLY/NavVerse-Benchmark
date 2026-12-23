@@ -1,7 +1,9 @@
 {
   "benchmark450": {
     "episodes": 450,
-    "source": "legacy benchmark protocol"
+    "source": "legacy benchmark protocol",
+    "data_version": "legacy450-vln-gpt-6.2-sol",
+    "dataset_manifest": "benchmark450_manifest.json"
   },
   "benchmark500": {
     "domain_tasks": {
@@ -30,7 +32,21 @@
     "tasks": {
       "objnav": 250,
       "placenav": 250
-    }
+    },
+    "data_version": "test500-physical-v3-vln-gpt-6.2-sol-integrated-usd",
+    "episode_folder": "test500",
+    "scene_folder": "test500/scene_data",
+    "runtime_config": "configs/episode_quality_v2/runtime.yaml",
+    "definition_scope": "Labels remain a subset of test_set; improved episode definitions are isolated from historical test and legacy450 definitions.",
+    "validation": {
+      "physical_Oracle_SR": 1.0,
+      "physical_Oracle_OSR": 1.0,
+      "ordered_GT": 500,
+      "exact_baseline_histories": 500,
+      "decoded_videos": 500,
+      "standard_SPL": null
+    },
+    "dataset_manifest": "benchmark500_manifest.json"
   },
   "outputs": {
     "benchmark450_set.txt": {
@@ -167,5 +183,34 @@
       }
     }
   },
-  "version": 1
+  "version": 2,
+  "episode_folders": {
+    "benchmark500": {
+      "episode_folder": "test500",
+      "scene_folder": "test500/scene_data"
+    },
+    "benchmark500_indoor": {
+      "episode_folder": "test500",
+      "scene_folder": "test500/scene_data"
+    },
+    "benchmark500_innout": {
+      "episode_folder": "test500",
+      "scene_folder": "test500/scene_data"
+    },
+    "benchmark500_objnav": {
+      "episode_folder": "test500",
+      "scene_folder": "test500/scene_data"
+    },
+    "benchmark500_outdoor": {
+      "episode_folder": "test500",
+      "scene_folder": "test500/scene_data"
+    },
+    "benchmark500_placenav": {
+      "episode_folder": "test500",
+      "scene_folder": "test500/scene_data"
+    },
+    "benchmark450": {
+      "episode_folder": "legacy"
+    }
+  }
 }

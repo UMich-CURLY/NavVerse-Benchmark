@@ -1,5 +1,4 @@
 ## Author: Po-Hsun Chang
-## Contact: pohsun@umich.edu
 ## Usage (run from repo root): python replace_usd_models_isaac.py --input_folder navverse_data/grscenes_commercial/models/
 
 import os

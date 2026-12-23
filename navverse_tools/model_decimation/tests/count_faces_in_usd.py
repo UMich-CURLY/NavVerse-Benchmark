@@ -4,7 +4,6 @@
 # Usage (run from repo root): python navverse_tools/model_decimation/tests/count_faces_in_usd.py --scene_folder navverse_data/grscenes_commercial/scenes --scene_name start_result_navigation.usd
 
 ## Author: Po-Hsun Chang
-## Contact: pohsun@umich.edu
 
 import os
 import sys

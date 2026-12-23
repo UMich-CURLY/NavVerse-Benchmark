@@ -2,7 +2,6 @@
 ## Script Description: This script runs a pipeline to process USD models
 ##                      to decimate the number of faces.
 ## Author: Po-Hsun Chang
-## Contact: pohsun@umich.edu
 ## Usage: ./decimate_usd_models_face_autorestart.sh "navverse_data/grscenes_commercial/models/" --source gr
 # pkill -9 -f "python.*decimate_usd_models_face_blender.py"
 

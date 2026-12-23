@@ -2,7 +2,9 @@ from typing import Any, List, Optional, Tuple, Union
 import numpy as np
 from numpy import ndarray
 
+from navverse.goal_geometry import episode_goal_targets, episode_target_key, point_to_aabb_distances, scene_category_targets
 from navverse.navmesh import load_navmesh_for_episode
+from navverse.spl import SPL_DISTANCE_BASIS, standard_spl, validated_geodesic_distance
 from navverse.utils.osm_surface import OSMSurfaceMap
 
 SUCCESS_DISTANCE = 1.6
@@ -135,13 +137,16 @@ class MeasureManager:
         """Get metrics for all measures."""
         return {measure._get_uuid(): measure.get_metric() for measure in self.measures.values()}
 
+    def get_goal_scoring_metadata(self):
+        metadata = self.measures[DistanceToGoal.cls_uuid].get_metadata()
+        if SPL.cls_uuid in self.measures:
+            metadata.update(self.measures[SPL.cls_uuid].get_metadata())
+        return metadata
+
     
 
 class PathLength(Measure):
-    """Path Length (PL)
-    PL = sum(geodesic_distance(agent_prev_position, agent_position)
-            over all agent positions.
-    """
+    """Cumulative Euclidean length of the recorded robot-body trajectory."""
 
     cls_uuid: str = "path_length"
 
@@ -202,14 +207,16 @@ class DistanceToGoal(Measure):
         super().__init__(env, episode, **kwargs)
 
         self._previous_position: Optional[Tuple[float, float, float]] = None
-
         self._goals = episode["goals"]
-        
+        args = getattr(env, "args", None)
+        self._instruction_type = getattr(args, "instruction_type", "target")
+        self._category_key = episode_target_key(episode)
+        self._bbox_targets = None
+        self.closest_target_instance = None
         n_goals = len(self._goals)
-        self.ref_path = [] # path list
-        self.point_distance = [] # distance from path point to goal (both xyz)
-        self.ref_path = [] # path list
-        self.point_to_goal = [] # map path to goal index
+        self.ref_path = []
+        self.point_distance = []
+        self.point_to_goal = []
         self.closest_goal_idx = None
         for i in range(n_goals):
             distance = 0.0
@@ -229,24 +236,49 @@ class DistanceToGoal(Measure):
 
     def reset_metric(self, *args: Any, **kwargs: Any):
         self._previous_position = None
+        self._bbox_targets = None
+        self.closest_target_instance = None
         self.update_metric(*args, **kwargs)  # type: ignore
 
     def distance_to_goal(self, current_position):
+        reference_distance = self.reference_distance_to_goal(current_position)
+        if self._category_key is not None:
+            if self._bbox_targets is None:
+                targets = scene_category_targets(self._env.scene.stage, {self._category_key}, episode=self._episode)
+                self._bbox_targets = episode_goal_targets(self._episode, targets, self._instruction_type)
+            distances = point_to_aabb_distances(current_position, [target["bbox"] for target in self._bbox_targets])
+            closest_index = int(np.argmin(distances))
+            self.closest_target_instance = self._bbox_targets[closest_index]["instance"]
+            return max(1e-5, float(distances[closest_index]))
+        self.closest_target_instance = self._goals[self.closest_goal_idx].get("instance")
+        return reference_distance
 
-        # calculate distance to each point
+    def reference_distance_to_goal(self, current_position):
+        """Select among original reference goals without expanding episode geometry."""
         distance_to_points = [euclidean_distance(current_position, wp) for wp in self.ref_path]
-        # add distance from point to goal
         total_distances = [distance_to_points[i]+self.point_distance[i] for i in range(len(self.ref_path))]
-        # find the shortest path
         closest_distance = min(total_distances)
         closest_point_idx = total_distances.index(closest_distance)
-        # get the radius of the goal
         self.closest_goal_idx = self.point_to_goal[closest_point_idx]
         obj_radius = self._goals[self.closest_goal_idx]["radius"]
-        # calculate the distance to the goal
-        dtg = max(1e-5, closest_distance-obj_radius)
-    
-        return dtg
+        return max(1e-5, closest_distance-obj_radius)
+
+    def get_metadata(self):
+        category_geometry = self._category_key is not None
+        return {
+            "distance_metric": "robot_body_point_to_world_aabb_3d" if category_geometry else "legacy_reference_path_surrogate",
+            "goal_scope": ("reviewed_semantic_category_in_scene"
+                           if self._episode.get("goal_scoring_version") == "semantic_aabb_v1" and self._instruction_type == "target"
+                           else "same_category_in_scene" if category_geometry and self._instruction_type == "target"
+                           else "original_annotated_instances"),
+            "success_distance_m": SUCCESS_DISTANCE,
+            "success_requires_stop": True,
+            "closest_target_instance": self.closest_target_instance,
+            "closest_annotated_goal_index": self.closest_goal_idx,
+            "closest_goal_index_basis": "original_reference_paths",
+            "eligible_target_count": len(self._bbox_targets) if self._bbox_targets is not None else len(self._goals),
+            "occlusion_checked": False,
+        }
 
     def update_metric(self, *args: Any, **kwargs: Any):
         current_position = self.get_robot_position()
@@ -264,7 +296,7 @@ class DistanceToGoal(Measure):
             self._metric = distance_to_target
 
 class ClosestGoal(Measure):
-    """Find the index of the closest goal"""
+    """Index an original reference goal independently of expanded score targets."""
     cls_uuid: str = "closest_goal"
 
     def __init__(self, env, episode, measure_manager, **kwargs: Any):
@@ -306,9 +338,7 @@ class SPL(Measure):
         self._previous_position: Union[None, np.ndarray, List[float]] = None
         self._start_end_episode_distance: Optional[float] = None
         self._agent_episode_distance: Optional[float] = None
-        self._episode_view_points: Optional[
-            List[Tuple[float, float, float]]
-        ] = None
+        self._unavailable_reason = "not_initialized"
 
     def _get_uuid(self, *args: Any, **kwargs: Any) -> str:
         return self.cls_uuid
@@ -320,9 +350,15 @@ class SPL(Measure):
         )
         self._previous_position = self.get_robot_position()
         self._agent_episode_distance = 0.0
-        self._start_end_episode_distance = self.measure_manager.measures[
-            DistanceToGoal.cls_uuid
-        ].get_metric()
+        distance_measure = self.measure_manager.measures[DistanceToGoal.cls_uuid]
+        targets = distance_measure._bbox_targets
+        if targets is None:
+            targets = self._episode["goals"]
+        scope = distance_measure.get_metadata()["goal_scope"]
+        env_args = getattr(self._env, "args", None)
+        self._start_end_episode_distance, self._unavailable_reason = validated_geodesic_distance(
+            self._episode, self._previous_position, targets, scope, getattr(env_args, "scene_folder", None)
+        )
         self.update_metric(  # type:ignore
             measure_manager=self.measure_manager,
             *args, **kwargs
@@ -341,12 +377,13 @@ class SPL(Measure):
                 )
                 self._previous_position = current_position
 
-        self._metric = ep_success * (
-            self._start_end_episode_distance
-            / max(
-                self._start_end_episode_distance, self._agent_episode_distance
-            )
-        )
+        self._metric = standard_spl(ep_success, self._start_end_episode_distance, self._agent_episode_distance)
+
+    def get_metadata(self):
+        return {"spl_distance_basis": SPL_DISTANCE_BASIS,
+                "spl_available": self._start_end_episode_distance is not None,
+                "spl_shortest_path_m": self._start_end_episode_distance,
+                "spl_unavailable_reason": self._unavailable_reason}
 
 
 class SoftSuccess(Measure):
@@ -382,50 +419,6 @@ class SoftSuccess(Measure):
 
         progress = 1.0 - distance_to_target / self._start_end_episode_distance
         self._metric = float(np.clip(progress, 0.0, 1.0))
-
-class SoftSPL(SPL):
-    r"""Soft SPL
-
-    Similar to spl with a relaxed soft-success criteria. Instead of a boolean
-    success is now calculated as 1 - (ratio of distance covered to target).
-    """
-    cls_uuid: str = "soft_spl"
-
-    def _get_uuid(self, *args: Any, **kwargs: Any) -> str:
-        return self.cls_uuid
-
-    def reset_metric(self, *args: Any, **kwargs: Any):
-        self.measure_manager.check_measure_dependencies(
-            self.cls_uuid, [DistanceToGoal.cls_uuid, SoftSuccess.cls_uuid]
-        )
-        self._previous_position = self.get_robot_position()
-        self._agent_episode_distance = 0.0
-        self._start_end_episode_distance = self.measure_manager.measures[
-            DistanceToGoal.cls_uuid
-        ].get_metric()
-        self.update_metric(*args, **kwargs)
-
-    def update_metric(
-        self, *args: Any, update_path: bool = True, **kwargs: Any
-    ):
-        ep_soft_success = self.measure_manager.measures[
-            SoftSuccess.cls_uuid
-        ].get_metric()
-
-        if update_path:
-            current_position = self.get_robot_position()
-            if np.all(np.isfinite(current_position)):
-                self._agent_episode_distance += euclidean_distance(
-                    current_position, self._previous_position
-                )
-                self._previous_position = current_position
-
-        self._metric = ep_soft_success * (
-            self._start_end_episode_distance
-            / max(
-                self._start_end_episode_distance, self._agent_episode_distance
-            )
-        )
 
 class Success(Measure):
     r"""Whether or not the agent succeeded at its task
@@ -556,6 +549,11 @@ class Collision(Measure):
         return self.cls_uuid
 
     def _get_command_norm(self) -> float:
+        if hasattr(self._env, "get_velocity_command"):
+            command = self._env.get_velocity_command()
+            if hasattr(command, "detach"):
+                command = command.detach().cpu().numpy()
+            return float(np.linalg.norm(command))
         if hasattr(self._env, "scene"):
             try:
                 robot = self._env.scene["robot"]

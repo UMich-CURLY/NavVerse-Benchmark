@@ -1,0 +1,42 @@
+experiment_name: "ObjectOnly_ExploitationOnly_ObservedOnly"
+evaluation: "local" # Options: ["local", "remote"]
+reasoning: "both" # Options: ["both", "room", "obj"]
+scenegraph: "node" # Options: ["node", "both"]
+visualize: true # Boolean flag
+split_l: 18 # Integer: Start index for splitting
+split_r: 20 # Integer: End index for splitting
+score_wo_room: false
+score_wo_graph: false # Boolean flag
+score_wo_node: false # Boolean flag
+log_file: true
+
+# Modules
+perception_module: "GTPerception"
+planner_module: "ImagineNavPlanner"
+
+# Utility function
+utility:
+  trade_off:
+    exploitation: 1.0
+    exploration: 1.0
+    distance: 0.5
+    mixing: Fallback
+  hierarchical:
+    room: false # Boolean flag
+    region: false # Boolean flag
+    object: true # Boolean flag
+    perception_conf: false # Boolean flag
+  exploitation:
+    mode: graph
+  exploration:
+    mode: pathmean # "graph", "map", "geometric", "pathmean"
+    raycast_range: 96
+    fov: 3.1415 #radians of visible fov during explore
+    grid_prior: 0.00002 #prior probability of target being in any grid
+    distance_decay: 0.007 #exponentially decay value of further grids
+    step_discount: 0.996 #0.997 #discount factor per unit distance travelled into future
+
+  prediction: false # Boolean flag
+  object_correlation: text
+  region_correlation: cooccurrence
+  llm: "qwen2.5:7b"

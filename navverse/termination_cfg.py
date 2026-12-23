@@ -92,6 +92,11 @@ def terrain_out_of_bounds(
 
 def time_out(env, max_time: float = DEFAULT_EPISODE_TIMEOUT_S) -> torch.Tensor:
     """Terminate the episode when the episode length exceeds the maximum episode length."""
+    if getattr(env, "episode_views", None) is not None:
+        duration = torch.zeros(env.num_envs, device=env.device)
+        for view in env.episode_views:
+            duration[view.env_index] = view.env_step * view.step_dt
+        return duration >= max_time
     if env.measure_manager:
         return env.measure_manager.get_measure("sim_duration").get_metric() >= max_time
     else:

@@ -153,6 +153,19 @@ def add_vln_args(parser):
 
     add_terrain_eval_args(parser)
     arg_group = parser.add_argument_group("Debug Options")
+    arg_group.add_argument(
+        "--simulation_seed",
+        type=int,
+        default=None,
+        help="Seed Isaac Lab, PhysX-side RNG integrations, and low-level policy inference; unset preserves existing behavior.",
+    )
+    arg_group.add_argument(
+        "--simulation_torch_deterministic",
+        type=str2bool,
+        default=False,
+        help="Use deterministic PyTorch algorithms after Isaac Lab environment construction when simulation_seed is set.",
+    )
+    arg_group.add_argument("--reference_stop_mode", choices=["endpoint", "success_distance"], default="success_distance", help="STOP rule for internal reference replay.")
     arg_group.add_argument("--disable_termination", type=str2bool, default=False, help="Disable episode termination.")
     arg_group = parser.add_argument_group("Task Generation")
     arg_group.add_argument("--tg_config_path", type=str, default=None, help="Path to the unified scene-type config file.")

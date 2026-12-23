@@ -24,6 +24,9 @@ DEFAULT_ENV_FILE = REPO_ROOT / ".env"
 DEFAULT_RAW_IGNORE = ["navverse_v1_*.tar.gz", "navverse_v1_*.tar.gz.sha256"]
 RELEASE_MARKER = "NAVVERSE_DATA_RELEASE_july23.json"
 EPISODE_PREFIX = "episodes"
+SCENE_UPDATE = "releases/navverse-v1.1/navverse_v1.1_scene_update.tar.gz"
+SCENE_UPDATE_SHA256 = "a84cc37b62af7a53c28970fb64c82155ff4e3d5dcc57294db67970ff41946c94"
+TEST500_SCENE_LINKS = ("grscenes_commercial", "nvidia", "vc_plus")
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -62,7 +65,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--skip-episodes",
         action="store_true",
-        help="Install only scene assets; skip episode files from the dataset repository.",
+        help="Install only the base scene assets; skip episodes and the v1.1 Test500 update.",
+    )
+    parser.add_argument(
+        "--update-revision",
+        default="main",
+        help="Dataset revision that supplies the v1.1 Test500 update. Default: main.",
     )
     parser.add_argument("--no-update-env", action="store_true")
     return parser.parse_args(argv)
@@ -97,7 +105,9 @@ def download_raw_snapshot(args: argparse.Namespace, output_dir: Path) -> int:
     return 0
 
 
-def download_file(repo_id: str, filename: str, directory: Path, token: str | None) -> Path:
+def download_file(
+    repo_id: str, filename: str, directory: Path, token: str | None, revision: str | None = None
+) -> Path:
     try:
         from huggingface_hub import hf_hub_download
     except ImportError:
@@ -110,6 +120,7 @@ def download_file(repo_id: str, filename: str, directory: Path, token: str | Non
             repo_id=repo_id,
             filename=filename,
             repo_type="dataset",
+            revision=revision,
             local_dir=str(directory),
             token=token,
         )
@@ -174,6 +185,7 @@ def write_release_marker(
     archive_name: str,
     checksum: str,
     counts: dict[str, int],
+    scene_update_sha256: str | None = None,
 ) -> None:
     payload = {
         "repo_id": repo_id,
@@ -182,6 +194,8 @@ def write_release_marker(
         "installed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "counts": counts,
     }
+    if scene_update_sha256:
+        payload["scene_update_sha256"] = scene_update_sha256
     temporary = marker.with_name(f".{marker.name}.tmp.{os.getpid()}")
     temporary.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     os.replace(temporary, marker)
@@ -234,13 +248,69 @@ def validate_layout(root: Path) -> dict[str, int]:
     }
 
 
+def install_test500_scene_links(root: Path) -> None:
+    scene_root = root / "test500" / "scene_data"
+    manifest_path = scene_root.parent / "dataset_manifest.json"
+    if not manifest_path.is_file():
+        return
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    names = manifest.get("shared_scene_directories") or list(TEST500_SCENE_LINKS)
+    if not isinstance(names, list) or any(
+        not isinstance(name, str) or name in {"", ".", ".."} or Path(name).name != name
+        for name in names
+    ):
+        raise RuntimeError(f"Invalid shared scene directories in {manifest_path}")
+    scene_root.mkdir(parents=True, exist_ok=True)
+    for name in names:
+        link = scene_root / name
+        if link.is_dir():
+            continue
+        source = root.parent / name
+        if not source.is_dir() or link.exists() or link.is_symlink():
+            raise RuntimeError(f"Cannot install Test500 scene link {link} to {source}")
+        link.symlink_to(os.path.relpath(source, scene_root), target_is_directory=True)
+
+
+def validate_test500(output_dir: Path) -> None:
+    root = output_dir / EPISODE_PREFIX / "test500"
+    manifest = json.loads((root / "dataset_manifest.json").read_text(encoding="utf-8"))
+    for directory, hashes in (
+        (root, manifest["episode_files"]),
+        (root / "scene_data", manifest["scene_files"]),
+        (output_dir, manifest["config_files"]),
+    ):
+        for name, digest in hashes.items():
+            if sha256_file(directory / name) != digest:
+                raise RuntimeError(f"Incorrect Test500 file: {directory / name}")
+
+
+def install_scene_update(args: argparse.Namespace, output_dir: Path) -> None:
+    archive = download_file(
+        args.repo_id,
+        SCENE_UPDATE,
+        args.download_dir.expanduser().resolve(),
+        args.token,
+        revision=args.update_revision,
+    )
+    if sha256_file(archive) != SCENE_UPDATE_SHA256:
+        raise RuntimeError(f"SHA-256 mismatch: {archive}")
+    print(f"[extract] {archive.name} -> {output_dir}", flush=True)
+    subprocess.run(
+        ["tar", "--extract", "--gzip", "--no-same-owner", "--file", str(archive), "--directory", str(output_dir)],
+        check=True,
+    )
+    if not args.keep_archive:
+        archive.unlink()
+
+
 def validate_episode_layout(root: Path) -> dict[str, int]:
     required_dirs = [root / name for name in ("grCommercial", "innout", "legacy", "vcp")]
     missing_dirs = [str(path) for path in required_dirs if not path.is_dir()]
     if missing_dirs:
         raise RuntimeError(f"Missing episode directories: {missing_dirs}")
 
-    json_files = sorted(root.glob("*/*.json"))
+    metadata = {root / "test500" / name for name in ("dataset_manifest.json", "split_manifest.json")}
+    json_files = sorted(path for path in root.glob("*/*.json") if path not in metadata)
     episode_count = 0
     for path in json_files:
         try:
@@ -262,6 +332,21 @@ def validate_episode_layout(root: Path) -> dict[str, int]:
         "episodes": episode_count,
         "episode_splits": len(split_files),
     }
+
+
+def install_release_episodes(
+    args: argparse.Namespace, output_dir: Path, *, reuse_installed: bool = False
+) -> dict[str, int]:
+    episode_root = output_dir / EPISODE_PREFIX
+    if not reuse_installed or not episode_root.is_dir():
+        episode_root = download_episodes(args.repo_id, output_dir, args.token)
+    marker = output_dir / RELEASE_MARKER
+    installed = json.loads(marker.read_text(encoding="utf-8")) if marker.is_file() else {}
+    if installed.get("scene_update_sha256") != SCENE_UPDATE_SHA256:
+        install_scene_update(args, output_dir)
+    install_test500_scene_links(episode_root)
+    validate_test500(output_dir)
+    return validate_episode_layout(episode_root)
 
 
 def update_data_folders(env_file: Path, scene_folder: Path) -> None:
@@ -306,10 +391,7 @@ def main() -> int:
     if marker.is_file() and not args.verify_only and args.archive_path is None:
         counts = validate_layout(output_dir)
         if not args.skip_episodes:
-            episode_root = output_dir / EPISODE_PREFIX
-            if not episode_root.is_dir():
-                download_episodes(args.repo_id, output_dir, args.token)
-            counts.update(validate_episode_layout(episode_root))
+            counts.update(install_release_episodes(args, output_dir, reuse_installed=True))
             marker_payload = json.loads(marker.read_text(encoding="utf-8"))
             write_release_marker(
                 marker,
@@ -317,6 +399,7 @@ def main() -> int:
                 archive_name=marker_payload.get("archive", archive_name),
                 checksum=marker_payload.get("sha256", ""),
                 counts=counts,
+                scene_update_sha256=SCENE_UPDATE_SHA256,
             )
         if not args.no_update_env:
             update_data_folders(args.env_file.expanduser().resolve(), output_dir)
@@ -368,14 +451,14 @@ def main() -> int:
         counts=counts,
     )
     if not args.skip_episodes:
-        episode_root = download_episodes(args.repo_id, output_dir, args.token)
-        counts.update(validate_episode_layout(episode_root))
+        counts.update(install_release_episodes(args, output_dir))
         write_release_marker(
             marker,
             repo_id=args.repo_id,
             archive_name=archive_name,
             checksum=archive_checksum,
             counts=counts,
+            scene_update_sha256=SCENE_UPDATE_SHA256,
         )
     print(f"[extract] Layout verified: {counts}", flush=True)
     if not args.no_update_env:

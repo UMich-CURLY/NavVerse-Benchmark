@@ -263,6 +263,18 @@ def load_benchmark450(path: Path) -> list[str]:
     return labels
 
 
+def preserve_versioned_splits(output_dir: Path, outputs: dict[str, list[str]]) -> dict:
+    path = output_dir / "split_manifest.json"
+    previous = json.loads(path.read_text()) if path.is_file() else {}
+    for name in previous.get("episode_folders", {}):
+        filename = f"{name}_set.txt"
+        existing = (output_dir / filename).read_text().splitlines()
+        if filename in outputs and outputs[filename] != existing:
+            raise ValueError(f"Cannot resample installed versioned split {name!r}")
+        outputs[filename] = existing
+    return previous
+
+
 def main() -> None:
     args = parse_args()
     records, source_scenes = load_episodes(args.episodes_root)
@@ -280,6 +292,7 @@ def main() -> None:
     outputs = build_outputs(records, benchmark_records)
     benchmark450_path = args.output_dir / "benchmark450_set.txt"
     outputs[benchmark450_path.name] = load_benchmark450(benchmark450_path)
+    previous = preserve_versioned_splits(args.output_dir, outputs)
 
     for name, lines in outputs.items():
         write_lines(args.output_dir / name, lines)
@@ -349,6 +362,10 @@ def main() -> None:
         },
     }
     manifest_path = args.output_dir / "split_manifest.json"
+    if previous.get("episode_folders"):
+        manifest["episode_folders"] = previous["episode_folders"]
+        manifest["benchmark500"] = previous["benchmark500"]
+        manifest["version"] = previous["version"]
     temporary_manifest = manifest_path.with_suffix(".json.tmp")
     temporary_manifest.write_text(
         json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"

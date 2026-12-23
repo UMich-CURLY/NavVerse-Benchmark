@@ -300,6 +300,13 @@ class SpotRoughEnvCfg_PLAY(SpotRoughEnvCfg):
         # post init of parent
         super().__post_init__()
 
+        # PLAY drives benchmark reference trajectories, so per-reset actuator
+        # latency must not depend on the worker or vectorized slot assignment.
+        for actuator_name in ("spot_hip", "spot_knee"):
+            actuator = self.scene.robot.actuators[actuator_name]
+            actuator.min_delay = 0
+            actuator.max_delay = 0
+
         # make a smaller scene for play
         self.scene.num_envs = 1
         self.episode_length_s = 1000000.

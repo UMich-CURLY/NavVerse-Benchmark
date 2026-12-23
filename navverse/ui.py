@@ -252,7 +252,6 @@ class BenchmarkUI(BaseUI):
             "success",
             "spl",
             "soft_success",
-            "soft_spl",
             "oracle_success",
         ]
         keys = [key for key in preferred_keys if key in metrics]
@@ -272,6 +271,8 @@ class BenchmarkUI(BaseUI):
         ])
 
     def _format_value(self, value, precision=2):
+        if value is None:
+            return "N/A"
         if isinstance(value, (bool, np.bool_)):
             return str(bool(value))
         if isinstance(value, (int, np.integer)):

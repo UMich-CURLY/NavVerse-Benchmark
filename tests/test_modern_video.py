@@ -7,6 +7,8 @@ from baselines.utils.modern_video import (
     _compact_action,
     _fit_instruction,
     capture_modern_video_sample,
+    overlay_policy_trajectory,
+    project_world_points,
 )
 
 
@@ -63,3 +65,33 @@ def test_waypoint_action_is_compact_for_fixed_status_badge():
 
     assert _compact_action(action) == "32 WAYPOINTS"
     assert _compact_action("TURN_RIGHT_SMALL") == "RIGHT · 15°"
+
+
+def test_world_projection_uses_camera_pose_and_rejects_points_behind_camera():
+    camera = np.eye(4)
+    camera[:3, :3] = [[0, -1, 0], [1, 0, 0], [0, 0, 1]]
+    camera[:3, 3] = [3, 4, 5]
+    local = np.array([[0, 0, -2], [1, 1, -2], [0, 0, 2]])
+    world = local @ camera[:3, :3].T + camera[:3, 3]
+    pixels, visible = project_world_points(world, camera, (100, 80), 90)
+    np.testing.assert_allclose(pixels[:2], [[50, 40], [75, 15]])
+    assert visible.tolist() == [True, True, False]
+
+
+def test_policy_overlay_does_not_modify_images_or_model_waypoints():
+    image = np.full((160, 200, 3), 80, dtype=np.uint8)
+    waypoints = np.array([[0.0, 0.0, 0.0], [0.2, 0.1, 0.3], [0.4, 0.15, 0.5]])
+    original = waypoints.copy()
+    pose = np.eye(4)
+    rendered = overlay_policy_trajectory(image, waypoints, pose, pose, 90,
+                                          commanded_points=2)
+    assert np.any(rendered != image)
+    assert np.all(image == 80)
+    np.testing.assert_array_equal(waypoints, original)
+    plain = capture_modern_video_sample(image, image, 3, "trajectory")
+    marked = capture_modern_video_sample(
+        image, image, 3, "trajectory", policy_waypoints=waypoints,
+        robot_pose=pose, camera_pose=pose, hfov_deg=90, commanded_points=2,
+    )
+    assert marked.pov_jpeg == plain.pov_jpeg
+    assert marked.third_person_jpeg != plain.third_person_jpeg

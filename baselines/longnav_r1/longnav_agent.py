@@ -12,6 +12,7 @@ import requests
 from PIL import Image
 
 from baselines.base.base_agent import BaseAgent
+from baselines.multi_env import agent_index
 from navverse.termination_cfg import DEFAULT_EPISODE_TIMEOUT_S
 
 
@@ -32,7 +33,7 @@ class LongNavAgent(BaseAgent):
         super().__init__(args)
         self.args = args
         self.l_step = 0
-        self.worker_id = int(getattr(args, "process_label", 0) or 0)
+        self.worker_id = agent_index(args)
         base_port = int(getattr(args, "longnav_base_port", 8000) or 8000)
         self._server_port = base_port + self.worker_id
         self._server_proc = None

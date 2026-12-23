@@ -4,9 +4,11 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import os
 from pathlib import Path
+import tempfile
 from typing import Any
 
 from .config import REPO_ROOT
+from .discovery import get_split
 
 
 @dataclass
@@ -110,6 +112,67 @@ def _build(config: dict[str, Any]) -> TaskSpec:
     )
 
 
+def _keyboard_test(config: dict[str, Any]) -> TaskSpec:
+    keyboard_test = config["keyboard_test"]
+    run_name = _run_name(config, "keyboard-test")
+
+    def resolve_input_path(value: str) -> str:
+        path = Path(value).expanduser()
+        return str(path if path.is_absolute() else (REPO_ROOT / path).resolve())
+
+    episode_folder = resolve_input_path(
+        keyboard_test.get("episode_folder") or config["inputs"]["episode_folder"]
+    )
+    scene_folder = resolve_input_path(
+        keyboard_test.get("scene_folder") or config["inputs"]["scene_folder"]
+    )
+    split_name, separator, episode_label = str(keyboard_test["episode_label"]).rpartition(":")
+    if separator and Path(episode_folder).is_dir():
+        split = get_split(episode_folder, f"{split_name}:{episode_label}")
+        episode_folder = str(split.episode_folder or episode_folder)
+        scene_folder = str(split.scene_folder or scene_folder)
+    command = [
+        "python",
+        "-u",
+        str(REPO_ROOT / "scripts" / "navverse_evaluation.py"),
+        "--episode_label",
+        episode_label,
+        "--episode_folder",
+        episode_folder,
+        "--scene_folder",
+        scene_folder,
+        "--robot_name",
+        str(keyboard_test["robot_name"]),
+        "--task_type",
+        str(keyboard_test["task_type"]),
+        "--disable_socket_server",
+        "true",
+        "--on_demand_render",
+        "false",
+        "--foxglove_port",
+        "0",
+        "--gui_max_fps",
+        str(keyboard_test["gui_max_fps"]),
+    ]
+    pythonpath = os.pathsep.join(
+        filter(None, [str(REPO_ROOT), os.environ.get("PYTHONPATH", "")])
+    )
+    return TaskSpec(
+        task="keyboard-test",
+        run_name=run_name,
+        command=command,
+        cwd=Path(tempfile.gettempdir()) / run_name,
+        conda_env=str(keyboard_test.get("conda_env") or "navverse"),
+        env={"PYTHONPATH": pythonpath},
+        inputs={"episodes": episode_folder, "scenes": scene_folder},
+        notes=[
+            f"episode={episode_label}",
+            "GUI enabled; no navigation agent or socket server is started",
+            f"robot={keyboard_test['robot_name']} task_type={keyboard_test['task_type']}",
+        ],
+    )
+
+
 def _benchmark(config: dict[str, Any]) -> TaskSpec:
     from baselines.preset_config import load_preset
     from .registry import AGENT_REGISTRY
@@ -189,6 +252,7 @@ def build_task(config: dict[str, Any]) -> TaskSpec:
         "setup": _setup,
         "download": _download,
         "build": _build,
+        "keyboard-test": _keyboard_test,
         "benchmark": _benchmark,
     }
     try:

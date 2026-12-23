@@ -4,6 +4,7 @@ import signal
 import time
 
 from baselines.utils.logging import setup_tee
+from navverse.spl import reported_spl
 
 try:
     import numpy as np
@@ -98,7 +99,6 @@ def init_wandb(args):
         return None, None
 
     init_kwargs = {
-        "entity": "liandancoin-university-of-michigan",
         "project": args.wandb_project,
         "name": args.wandb_run_name or args.exp_name,
         "config": _jsonable_config(args),
@@ -131,7 +131,6 @@ EPISODE_METRIC_COLUMNS = [
     "success",
     "soft_success",
     "spl",
-    "soft_spl",
     "distance_to_goal",
     "oracle_navigation_error",
     "oracle_success",
@@ -164,7 +163,6 @@ EPISODE_CHART_METRICS = [
     "success",
     "soft_success",
     "spl",
-    "soft_spl",
     "distance_to_goal",
     "oracle_navigation_error",
     "collision_rate",
@@ -176,7 +174,6 @@ EPISODE_AGGREGATE_METRICS = [
     "success",
     "soft_success",
     "spl",
-    "soft_spl",
 ]
 
 
@@ -249,7 +246,7 @@ def result_table_row(args, result, completed_count):
         "instruction": result.get("instruction", ""),
     }
     for key in EPISODE_METRIC_COLUMNS:
-        row[key] = result.get(key)
+        row[key] = reported_spl(result, result.get("goal_scoring") or {}) if key == "spl" else result.get(key)
     return [row.get(column) for column in EPISODE_TABLE_COLUMNS]
 
 
@@ -273,11 +270,18 @@ def numeric_values(rows, metric):
     for row in rows:
         value = row.get(metric)
         if value is None:
+            if metric == "spl":
+                return []
             continue
         try:
-            values.append(float(value))
+            number = float(value)
         except (TypeError, ValueError):
+            if metric == "spl":
+                return []
             continue
+        if metric == "spl" and not 0 <= number <= 1:
+            return []
+        values.append(number)
     return values
 
 
@@ -290,23 +294,24 @@ def mean_or_none(values):
 def add_episode_scalar_metrics(payload, rows, latest_row):
     for metric in EPISODE_AGGREGATE_METRICS:
         value = latest_row.get(metric)
-        if value is not None:
+        if value is not None or metric == "spl":
             payload[f"episode/{metric}"] = value
 
         mean_value = mean_or_none(numeric_values(rows, metric))
-        if mean_value is not None:
+        if mean_value is not None or metric == "spl":
             payload[f"aggregate/{metric}_mean"] = mean_value
 
     aliases = {
         "SR": "success",
         "soft_SR": "soft_success",
         "SPL": "spl",
-        "soft_SPL": "soft_spl",
     }
     for alias, metric in aliases.items():
         mean_value = mean_or_none(numeric_values(rows, metric))
-        if mean_value is not None:
+        if mean_value is not None or metric == "spl":
             payload[f"aggregate/{alias}"] = mean_value
+    payload["aggregate/spl_available_episodes"] = sum(row.get("spl") is not None for row in rows)
+    payload["aggregate/spl_total_episodes"] = len(rows)
 
 
 def episode_video_kind(args, result, video_path):
@@ -337,7 +342,7 @@ def _format_metric_value(value, digits=3, unit=""):
 def result_video_caption(result, test_index, episode_label):
     metrics = [
         f"success={_format_metric_value(result.get('success'), digits=0)}",
-        f"spl={_format_metric_value(result.get('spl'))}",
+        f"spl={_format_metric_value(reported_spl(result, result.get('goal_scoring') or {}))}",
         f"sim={_format_metric_value(result.get('sim_duration'), unit='s')}",
         f"oracle_err={_format_metric_value(result.get('oracle_navigation_error'), unit='m')}",
     ]

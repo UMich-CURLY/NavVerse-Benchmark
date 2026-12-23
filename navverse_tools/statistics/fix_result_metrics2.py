@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write result_fix2.json files with a distance-only success criterion."""
+"""Recompute result metrics and write separate corrected result files."""
 
 from __future__ import annotations
 
@@ -94,49 +94,8 @@ def episode_record(
     return None
 
 
-def xyz_distance(a: list[Any] | tuple[Any, ...], b: list[Any] | tuple[Any, ...]) -> float:
-    return sum((float(b[index]) - float(a[index])) ** 2 for index in range(3)) ** 0.5
 
 
-def distance_to_goal_from_position(
-    position: list[Any] | tuple[Any, ...], goals: list[dict[str, Any]]
-) -> float | None:
-    candidates: list[tuple[float, int]] = []
-    for goal_index, goal in enumerate(goals):
-        reference_path = goal.get("reference_path")
-        if not isinstance(reference_path, list) or not reference_path:
-            continue
-
-        path_distance_to_goal = 0.0
-        for reverse_index in range(len(reference_path)):
-            index = len(reference_path) - reverse_index - 1
-            point = reference_path[index]
-            if not isinstance(point, list) or len(point) < 3:
-                continue
-            if reverse_index > 0:
-                path_distance_to_goal += xyz_distance(point, reference_path[index + 1])
-            candidates.append(
-                (xyz_distance(position, point) + path_distance_to_goal, goal_index)
-            )
-
-    if not candidates:
-        return None
-
-    closest_distance, closest_goal_index = min(candidates, key=lambda item: item[0])
-    radius = to_float(goals[closest_goal_index].get("radius")) or 0.0
-    return max(1e-5, closest_distance - radius)
-
-
-def initial_distance_to_goal(episode: dict[str, Any] | None) -> float | None:
-    if episode is None:
-        return None
-    start_position = episode.get("start_position")
-    goals = episode.get("goals")
-    if not isinstance(start_position, list) or len(start_position) < 3:
-        return None
-    if not isinstance(goals, list):
-        return None
-    return distance_to_goal_from_position(start_position, goals)
 
 
 def load_surface_map(
@@ -174,14 +133,14 @@ def fix_navigable_surface_metrics(
     episode: dict[str, Any] | None,
     scene_folder: Path,
 ) -> None:
+    fixed["navigable_surface"] = float("nan")
+    fixed["navigable_surface_ratio"] = float("nan")
     surface_map = load_surface_map(scene_folder, episode)
     if surface_map is None:
         return
 
     trajectory_points = load_trajectory_points(result_dir, fixed)
     if not trajectory_points:
-        fixed["navigable_surface"] = float("nan")
-        fixed["navigable_surface_ratio"] = float("nan")
         return
 
     values = []
@@ -192,8 +151,6 @@ def fix_navigable_surface_metrics(
         values.append(float(on_sidewalk))
 
     if not values:
-        fixed["navigable_surface"] = float("nan")
-        fixed["navigable_surface_ratio"] = float("nan")
         return
 
     fixed["navigable_surface"] = values[-1]
@@ -213,10 +170,8 @@ def fix_record(
     success = float(distance_to_goal is not None and distance_to_goal < success_distance)
     fixed["success"] = success
 
-    path_length = to_float(fixed.get("path_length"))
-    start_distance = initial_distance_to_goal(episode)
-    if start_distance is not None and path_length is not None:
-        fixed["spl"] = success * (start_distance / max(start_distance, path_length))
+    fixed["spl"] = None
+    fixed.pop("soft_spl", None)
 
     if success == 1.0:
         fixed["termination_reason"] = "success"
@@ -240,6 +195,17 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--scene-folder", type=Path, default=Path("navverse_data"))
     parser.add_argument("--success-distance", type=float, default=SUCCESS_DISTANCE)
     parser.add_argument("--expected-episodes", type=int)
+    parser.add_argument("--input-files", type=Path, nargs="+")
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        help="Write into a subdirectory named after each input's parent directory.",
+    )
+    parser.add_argument(
+        "--nsr-only",
+        action="store_true",
+        help="Recompute only surface metrics, preserving success, SPL and other fields.",
+    )
     parser.add_argument(
         "--skip-nsr",
         action="store_true",
@@ -250,10 +216,22 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
+    if args.nsr_only and args.skip_nsr:
+        raise ValueError("--nsr-only and --skip-nsr cannot be combined")
     episode_data = load_episode_data(args.episode_dir)
     written = 0
 
-    for input_file in find_input_files(args.dump_dir):
+    input_files = args.input_files or find_input_files(args.dump_dir)
+    output_name = "result_nsr_fix2.json" if args.nsr_only else OUTPUT_NAME
+    destinations = [
+        (args.output_dir / path.parent.name if args.output_dir else path.parent) / output_name
+        for path in input_files
+    ]
+    if len(set(path.resolve() for path in destinations)) != len(destinations):
+        raise ValueError("Input directory names produce duplicate output paths")
+    if set(path.resolve() for path in input_files) & set(path.resolve() for path in destinations):
+        raise ValueError("Output paths must differ from input paths")
+    for input_file, out_path in zip(input_files, destinations):
         with input_file.open("r", encoding="utf-8") as f:
             records = extract_records(json.load(f))
         if args.expected_episodes is not None and len(records) != args.expected_episodes:
@@ -262,8 +240,13 @@ def main() -> None:
         fixed_records = []
         for record in records:
             episode = episode_record(record, episode_data)
-            fixed_records.append(
-                fix_record(
+            if args.nsr_only:
+                if episode is None:
+                    raise ValueError(f"Episode definition not found: {episode_label(record)}")
+                fixed = dict(record)
+                fix_navigable_surface_metrics(fixed, input_file.parent, episode, args.scene_folder)
+            else:
+                fixed = fix_record(
                     record,
                     episode,
                     args.success_distance,
@@ -271,8 +254,8 @@ def main() -> None:
                     args.scene_folder,
                     not args.skip_nsr,
                 )
-            )
-        out_path = input_file.parent / OUTPUT_NAME
+            fixed_records.append(fixed)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(
             json.dumps(fixed_records, indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",

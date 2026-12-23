@@ -2,7 +2,7 @@
 
 Usage:
     python baselines/sidecar_running_avg.py \\
-        --run liandancoin-university-of-michigan/gs-world-object-token/6xn91lwr \\
+        --run <entity>/<project>/<run_id> \\
         --result_path dump/<exp_name>/result.json [--interval 30]
 """
 import argparse
@@ -12,12 +12,12 @@ import time
 
 import wandb
 
+from navverse.spl import aggregate_spl, reported_spl
+
 
 METRICS = [
     "success",
     "soft_success",
-    "spl",
-    "soft_spl",
     "oracle_success",
     "collision",
     "collision_rate",
@@ -36,6 +36,10 @@ def compute_averages(results):
         vals = [r.get(m) for r in results if r.get(m) is not None]
         if vals:
             summary[f"running_avg/{m}"] = sum(vals) / len(vals)
+    scores = [{"spl": reported_spl(row, row.get("goal_scoring") or {})} for row in results]
+    spl_summary = aggregate_spl(scores)
+    summary["running_avg/spl_available_episodes"] = spl_summary["spl_available_episodes"]
+    summary["running_avg/spl"] = spl_summary["SPL"]
     n_timeout = sum(1 for r in results if r.get("termination_reason") == "time_out")
     n_success = sum(1 for r in results if r.get("success", 0) > 0)
     summary["running_avg/timeout_rate"] = n_timeout / len(results) if results else 0.0
@@ -66,11 +70,11 @@ def main():
                     run.update()
                     last_n = len(results)
                     sr = summary.get("running_avg/success", 0.0)
-                    spl = summary.get("running_avg/spl", 0.0)
+                    spl = summary.get("running_avg/spl")
+                    spl_text = "N/A" if spl is None else f"{spl:.3f}"
                     soft_sr = summary.get("running_avg/soft_success", 0.0)
-                    soft_spl = summary.get("running_avg/soft_spl", 0.0)
-                    print(f"[sidecar] n={len(results)} SR={sr:.3f} SPL={spl:.3f} "
-                          f"soft_SR={soft_sr:.3f} soft_SPL={soft_spl:.3f}")
+                    print(f"[sidecar] n={len(results)} SR={sr:.3f} SPL={spl_text} "
+                          f"soft_SR={soft_sr:.3f}")
         except Exception as exc:
             print(f"[sidecar] error: {exc}")
         time.sleep(args.interval)

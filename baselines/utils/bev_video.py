@@ -2,6 +2,7 @@ import json
 import math
 import os
 
+import cv2
 import matplotlib
 
 matplotlib.use("Agg", force=True)
@@ -100,6 +101,23 @@ def _world_to_pixel(points, world_center, px_per_meter, width, height):
     return np.column_stack([pixel_x, pixel_y])
 
 
+def _map_content_bounds(image):
+    height, width = image.shape[:2]
+    background = np.median([image[0, 0], image[0, -1], image[-1, 0], image[-1, -1]], axis=0)
+    foreground = np.max(np.abs(image.astype(np.int16) - background), axis=2) > 12
+    count, _, regions, _ = cv2.connectedComponentsWithStats(foreground.astype(np.uint8))
+    if count < 2:
+        return 0, 0, width, height
+    left, top, region_width, region_height, area = regions[1:][
+        np.argmax(regions[1:, cv2.CC_STAT_AREA])
+    ]
+    if area < image.shape[0] * image.shape[1] * 0.005:
+        return 0, 0, width, height
+    padding = max(2, round(max(region_width, region_height) * 0.01))
+    return (max(0, left - padding), max(0, top - padding),
+            min(width, left + region_width + padding), min(height, top + region_height + padding))
+
+
 def _resize_and_pad(image, size, color=(255, 255, 255)):
     target_w, target_h = size
     pil_image = Image.fromarray(image).convert("RGB")
@@ -148,6 +166,7 @@ class BEVVideoRenderer:
         episode_folder="navverse_data/episodes",
         episode_data_root=None,
         output_size=(744, 1072),
+        fit_content=False,
     ):
         root = _repo_root()
         if episode_data_root is None:
@@ -159,7 +178,8 @@ class BEVVideoRenderer:
         self.episode_folder = episode_folder
         self.episode_data_root = episode_data_root
         self.output_size = output_size
-        self.minimum_crop_span_m = 50.0
+        self.fit_content = fit_content
+        self.minimum_crop_span_m = 2.0
         self.scene_cache = {}
         self.episode_cache = {}
         self.missing_scenes = set()
@@ -190,6 +210,7 @@ class BEVVideoRenderer:
             "px_per_meter": float(info["px_per_meter"]),
             "width": int(info.get("image_width", width)),
             "height": int(info.get("image_height", height)),
+            "content_bounds": _map_content_bounds(image),
         }
         self.scene_cache[scene_id] = scene
         return scene
@@ -345,6 +366,18 @@ class BEVVideoRenderer:
             else np.zeros((0, 2), dtype=float)
         )
         bounds = self._crop_bounds(crop_pixels, scene["image"].shape[:2])
+        required = [points for points in crop_pixels.values() if len(points)]
+        content_left, content_top, content_right, content_bottom = scene["content_bounds"]
+        if required:
+            required_points = np.vstack(required)
+            minimum = np.nanmin(required_points, axis=0) - scene["px_per_meter"] * 0.1
+            maximum = np.nanmax(required_points, axis=0) + scene["px_per_meter"] * 0.1
+            content_left, content_top = np.minimum([content_left, content_top], minimum)
+            content_right, content_bottom = np.maximum([content_right, content_bottom], maximum)
+        bounds = (max(bounds[0], int(np.floor(content_left))),
+                  max(bounds[1], int(np.floor(content_top))),
+                  min(bounds[2], int(np.ceil(content_right))),
+                  min(bounds[3], int(np.ceil(content_bottom))))
         left, top, _, _ = bounds
         crop = self._crop_with_padding(scene["image"], bounds)
         shifted = {key: value - np.asarray([left, top], dtype=float) for key, value in pixels.items()}
@@ -442,7 +475,29 @@ class BEVVideoRenderer:
             )
             labeled = True
 
-    def _draw_context(self, context, current_step=None):
+    @staticmethod
+    def _draw_map(ax, crop, map_cache):
+        map_image = ax.imshow(crop, aspect="equal")
+        if map_cache is None:
+            return
+        make_image = map_image.make_image
+
+        def cached_map(renderer, magnification=1.0, unsampled=False):
+            key = (renderer.width, renderer.height, magnification, unsampled)
+            if key not in map_cache:
+                map_cache[key] = make_image(renderer, magnification, unsampled)
+            return map_cache[key]
+
+        map_image.make_image = cached_map
+
+    def _frame_size(self, crop):
+        if not self.fit_content:
+            return self.output_size
+        target_w, target_h = self.output_size
+        scale = min(target_w / crop.shape[1], target_h / crop.shape[0])
+        return max(1, round(crop.shape[1] * scale)), max(1, round(crop.shape[0] * scale))
+
+    def _draw_context(self, context, current_step=None, map_cache=None):
         crop = context["crop"]
         shifted = context["shifted"]
         steps = context["trajectory_steps"]
@@ -456,12 +511,12 @@ class BEVVideoRenderer:
         past = trajectory[:past_count]
         future = trajectory[past_count - 1:] if past_count > 0 else trajectory
 
-        target_w, target_h = self.output_size
+        target_w, target_h = self._frame_size(crop)
         dpi = 140
         fig = Figure(figsize=(target_w / dpi, target_h / dpi), dpi=dpi)
         canvas = FigureCanvasAgg(fig)
         ax = fig.add_axes([0.0, 0.0, 1.0, 1.0])
-        ax.imshow(crop, aspect="equal")
+        self._draw_map(ax, crop, map_cache)
         self._draw_reference_paths(ax, shifted["reference_paths"])
         if len(future) >= 2:
             ax.plot(
@@ -545,7 +600,8 @@ class BEVVideoRenderer:
         context = self._prepare_context(scene_id, episode_id, trajectory)
         if context is None:
             return None
+        map_cache = {}
         return [
-            self._draw_context(context, current_step=step)
+            self._draw_context(context, current_step=step, map_cache=map_cache)
             for step in frame_steps
         ]

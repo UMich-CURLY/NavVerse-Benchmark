@@ -1,0 +1,905 @@
+version: indoor-targets-v1
+policy:
+  excluded_bare_categories:
+  - tray
+  - decoration
+  - toy
+  - clothes
+  specific_description_required:
+  - shelf
+  - cabinet
+  - counter
+  - table
+  - pot
+  - light
+  deprioritized_primary_categories:
+  - book
+  - bowl
+  - cup
+  - keyboard
+  - mouse
+  - pen
+  - plate
+  - telephone
+  unreviewed_instances: hold
+  same_semantic_category: accept_every_reviewed_matching_instance
+  instance_uniqueness_required: false
+  visibility_certified_by_catalog: false
+scenes:
+  grCommercial_scene1:
+    reviewed_source_categories:
+    - couch
+    - shelf
+    - cabinet
+    - basket
+    - shoppingtrolley
+    - blanket
+    - bookshelf
+    - curtain
+    - plant
+    - stool
+    annotations:
+    - instance: /World/Meshes/Furnitures/couch/model_55d6f4deb345c70d93cbb10c8c4b877d_0/Instance
+      decision: keep
+      category: couch
+      instruction: a sofa
+      evidence: indoor_target_uniqueness_review_v1/images/05_couch_1.jpg
+    - instance: /World/Meshes/Furnitures/couch/model_89882611ec0eb67338c4097e6ee5aa55_0/Instance
+      decision: keep
+      category: couch
+      instruction: a sofa
+      evidence: indoor_target_uniqueness_review_v1/images/06_couch_1.jpg
+    - instance: /World/Meshes/Furnitures/shelf/model_a5f864059dfe72d86e8ced033bfcc0f9_0/Instance
+      decision: keep
+      category: toy_storage_rack
+      instruction: a metal shelving rack holding toys
+      evidence: indoor_target_uniqueness_review_v1/images/08_shelf_1.jpg
+    - instance: /World/Meshes/Furnitures/cabinet/model_389c66af9879a261a715f0e653f987e7_0/Instance
+      decision: keep
+      category: binder_storage_cabinet
+      instruction: a tall grey cabinet with binders on its upper shelves
+      evidence: target_replacement_round1_20261109/inspection_tile_review_01.jpg
+    - instance: /World/Meshes/Furnitures/cabinet/model_3e13fc0aaf43c1d0bce1f55cbf124949_0/Instance
+      decision: keep
+      category: binder_storage_cabinet
+      instruction: a tall grey cabinet with binders on its upper shelves
+      evidence: target_replacement_round1_20261109/inspection_tile_review_01.jpg
+    - instance: /World/Meshes/Furnitures/cabinet/model_649c4e29656792cb579055cb7d45fad7_0/Instance
+      decision: keep
+      category: wooden_storage_locker
+      instruction: a wooden storage locker with square compartments
+      evidence: target_replacement_round1_20261109/inspection_tile_review_01.jpg
+    - instance: /World/Meshes/Furnitures/cabinet/model_6b295078caae4fe0cf60ae63d9ead41f_0/Instance
+      decision: keep
+      category: binder_storage_cabinet
+      instruction: a tall grey cabinet with binders on its upper shelves
+      evidence: target_replacement_round1_20261109/inspection_tile_review_02.jpg
+    - instance: /World/Meshes/Furnitures/cabinet/model_7a33b65d0d6778de1f8284a58878e98f_0/Instance
+      decision: exclude
+      reason: Wall-length shelving assembly is outside the specific binder-cabinet
+        and locker target groups; not admitted as a primary target.
+    - instance: /World/ground/terrain/Meshes/Animation/basket/model_2937c874679ed3290a30181d9919f3e8_0/Instance
+      decision: keep
+      category: basket
+      instruction: a carrying basket
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_01.jpg
+    - instance: /World/ground/terrain/Meshes/Animation/basket/model_7bd506aa2ed8957a35e938e4692e6848_0/Instance
+      decision: keep
+      category: basket
+      instruction: a carrying basket
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_01.jpg
+    - instance: /World/ground/terrain/Meshes/Animation/basket/model_8a98a4c2f036d7044b760629e20b959b_0/Instance
+      decision: keep
+      category: basket
+      instruction: a carrying basket
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_01.jpg
+    - instance: /World/ground/terrain/Meshes/Animation/basket/model_b206d51a6c72f41e7ba167741128e2dc_0/Instance
+      decision: keep
+      category: basket
+      instruction: a carrying basket
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_01.jpg
+    - instance: /World/ground/terrain/Meshes/Animation/basket/model_e7486ebdcac37cf7d50f5640d2a3bc85_0/Instance
+      decision: keep
+      category: basket
+      instruction: a carrying basket
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_01.jpg
+    - instance: /World/ground/terrain/Meshes/Animation/basket/model_eedeb3f999430f7ae0e570adb776c94b_0/Instance
+      decision: keep
+      category: basket
+      instruction: a carrying basket
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_01.jpg
+    - instance: /World/ground/terrain/Meshes/Animation/shoppingtrolley/model_4618e1002e338513ffcc96996c8865bd_0/Instance
+      decision: keep
+      category: shoppingtrolley
+      instruction: a shopping cart
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_02.jpg
+    - instance: /World/ground/terrain/Meshes/Animation/shoppingtrolley/model_5bfb844269167d3717304313b892066f_0/Instance
+      decision: keep
+      category: shoppingtrolley
+      instruction: a shopping cart
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_02.jpg
+    - instance: /World/ground/terrain/Meshes/Animation/shoppingtrolley/model_8fe79e437e56b85d7ff5d93f69f2b2de_0/Instance
+      decision: keep
+      category: shoppingtrolley
+      instruction: a shopping cart
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_02.jpg
+    - instance: /World/ground/terrain/Meshes/Animation/shoppingtrolley/model_c06bbc85d206f794a40635e2df72671d_0/Instance
+      decision: keep
+      category: shoppingtrolley
+      instruction: a shopping cart
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_02.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/basket/model_f127a6257db77d59e49307f00dc6f1a8_0/Instance
+      decision: keep
+      category: gift_bag
+      instruction: a printed paper gift bag
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_02.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/blanket/model_8e2f1c504d073f22a4fd39b2c79ad28d_0/Instance
+      decision: keep
+      category: area_rug
+      instruction: a floor rug
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_02.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/blanket/model_c78511c0afcb4eabfc6b12f89aead431_0/Instance
+      decision: keep
+      category: area_rug
+      instruction: a floor rug
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_03.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/blanket/model_e6ecb3846ffeed16a9695dcb0bb5ff14_0/Instance
+      decision: keep
+      category: area_rug
+      instruction: a floor rug
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_03.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/bookshelf/model_0cec02ca73db2aa062f9130060a97fae_0/Instance
+      decision: exclude
+      reason: Small desktop document tray or file organizer, not a bookcase; deprioritized
+        as a primary target.
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_03.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/bookshelf/model_1badfba3a9133bd856a6d01aa769c6c2_0/Instance
+      decision: exclude
+      reason: Small desktop document tray or file organizer, not a bookcase; deprioritized
+        as a primary target.
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_03.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/bookshelf/model_88a0975e1010dfc937237ccd398b7d62_0/Instance
+      decision: exclude
+      reason: Small desktop document tray or file organizer, not a bookcase; deprioritized
+        as a primary target.
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_03.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/bookshelf/model_96dac496fffd494da3918d5ffcaf385c_0/Instance
+      decision: exclude
+      reason: Small desktop document tray or file organizer, not a bookcase; deprioritized
+        as a primary target.
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_03.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/bookshelf/model_c1e43b4c7ba09b17aa59aecec5885791_0/Instance
+      decision: exclude
+      reason: Small desktop document tray or file organizer, not a bookcase; deprioritized
+        as a primary target.
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_04.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/curtain/model_3e083a69683ced872c1f7421f1a6b358_0/Instance
+      decision: keep
+      category: curtain
+      instruction: a floor-length fabric curtain
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_04.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/curtain/model_3e134d55d50ed86ad10c982be8cbfc4b_0/Instance
+      decision: keep
+      category: curtain
+      instruction: a floor-length fabric curtain
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_04.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/curtain/model_97d479c1daae69fca3d24df3048f6c06_0/Instance
+      decision: keep
+      category: curtain
+      instruction: a floor-length fabric curtain
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_04.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/curtain/model_9da7013fec511115bf5063502bf74ce8_0/Instance
+      decision: keep
+      category: curtain
+      instruction: a floor-length fabric curtain
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_04.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/curtain/model_d7edb2cb79dac82cee56a0365f505892_0/Instance
+      decision: keep
+      category: curtain
+      instruction: a floor-length fabric curtain
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_04.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/curtain/model_d97aebcc2f6f5c4d91147094211a0159_0/Instance
+      decision: keep
+      category: curtain
+      instruction: a floor-length fabric curtain
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_05.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/plant/model_2d762591e53bf2eb372de1d413ad2859_0/Instance
+      decision: keep
+      category: black_flower_vase
+      instruction: a small black flower vase
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_05.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/plant/model_53e5f1ae6370b6606cb7ea294eda2e06_0/Instance
+      decision: keep
+      category: potted_plant
+      instruction: a potted plant
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_05.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/plant/model_8ee69335f62ad3492b86f7605c0c7c6b_0/Instance
+      decision: keep
+      category: potted_plant
+      instruction: a potted plant
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_05.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/plant/model_997029e9b607111ff40bf6c2fa345ed9_0/Instance
+      decision: exclude
+      reason: Loose decorative branches are a partial arrangement and an unclear standalone
+        navigation target.
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_05.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/plant/model_f5525152932488c86b3df3b1a12f4765_0/Instance
+      decision: keep
+      category: potted_plant
+      instruction: a potted plant
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_05.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/stool/model_285cb6693faeecb0103d2b4f10ea5c86_0/Instance
+      decision: keep
+      category: stool
+      instruction: a stool
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_06.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/stool/model_320bde2a46403bcb414dffc4baff916a_0/Instance
+      decision: keep
+      category: stool
+      instruction: a stool
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_06.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/stool/model_483dfef9413eb29b6de8ffe3ebd6bbaf_0/Instance
+      decision: keep
+      category: stool
+      instruction: a stool
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_06.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/stool/model_64d0c4ba48348e4c083b5ded204e45ae_0/Instance
+      decision: keep
+      category: stool
+      instruction: a stool
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_06.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/stool/model_9e7501442693e149d3e2ac8fa444b4df_0/Instance
+      decision: keep
+      category: stool
+      instruction: a stool
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_06.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/stool/model_bcab56cfd6edc335406a3d66c756ffe2_0/Instance
+      decision: keep
+      category: stool
+      instruction: a stool
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_06.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/stool/model_ec3e6b3e465b51ffd1d8fe2900d7b3db_0/Instance
+      decision: keep
+      category: stool
+      instruction: a stool
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene1_07.jpg
+  grCommercial_scene3:
+    reviewed_source_categories:
+    - couch
+    - sofa_chair
+    - table
+    - lamp
+    - desk
+    - chair
+    - bookshelf
+    - shelf
+    - shoppingtrolley
+    - clock
+    - mirror
+    - stool
+    annotations:
+    - instance: /World/Meshes/Furnitures/couch/model_6a760fcebb2ee243c46cd757d1143b4f_0/Instance
+      decision: keep
+      category: couch
+      instruction: a sofa
+      evidence: target_replacement_round1_20261109/inspection_tile_review_04.jpg
+    - instance: /World/Meshes/Furnitures/couch/model_70c7d1d02c473ea2a573860954cd75be_0/Instance
+      decision: keep
+      category: couch
+      instruction: a sofa
+      evidence: target_replacement_round1_20261109/inspection_tile_review_05.jpg
+    - instance: /World/Meshes/Furnitures/sofa_chair/model_41a59e8bee368a8b132d5ea49cff62bc_0/Instance
+      decision: keep
+      category: armless_lounge_chair
+      instruction: a grey upholstered lounge chair with a rounded back
+      evidence: target_replacement_round1_20261109/inspection_tile_review_06.jpg
+    - instance: /World/Meshes/Furnitures/sofa_chair/model_8c620e6beb301d7bf40a87d2e3f18fc5_0/Instance
+      decision: keep
+      category: armless_lounge_chair
+      instruction: a grey upholstered lounge chair with a rounded back
+      evidence: target_replacement_round1_20261109/inspection_tile_review_07.jpg
+    - instance: /World/Meshes/Furnitures/table/model_3cb69489eb69f599b3556c72939d10fa_0/Instance
+      decision: keep
+      category: cafe_dining_table
+      instruction: a round dining table surrounded by white chairs with wooden legs
+      evidence: target_replacement_round1_20261109/inspection_tile_review_07.jpg
+    - instance: /World/Meshes/Furnitures/table/model_d6e622b924ba858a89494c04dfe4c550_0/Instance
+      decision: keep
+      category: cafe_dining_table
+      instruction: a round dining table surrounded by white chairs with wooden legs
+      evidence: target_replacement_round1_20261109/inspection_tile_review_08.jpg
+    - instance: /World/Meshes/Furnitures/table/model_4dee5be2bb5e5cefc715b0ae867cc7a9_0/Instance
+      decision: keep
+      category: coffee_table
+      instruction: a low coffee table between sofas
+      evidence: target_replacement_round1_20261109/inspection_tile_review_07.jpg
+    - instance: /World/Meshes/Furnitures/table/model_6cc8c87904c4fe055879d1d044cf703a_0/Instance
+      decision: keep
+      category: wooden_desk
+      instruction: a wooden writing desk with a black front panel
+      evidence: target_replacement_round1_20261109/inspection_tile_review_08.jpg
+    - instance: /World/Meshes/Furnitures/table/model_e2001e1c3f50bc243522ab78a95b4ce5_0/Instance
+      decision: keep
+      category: wooden_desk
+      instruction: a wooden writing desk with a black front panel
+      evidence: target_replacement_round1_20261109/inspection_tile_review_08.jpg
+    - instance: /World/Meshes/Furnitures/lamp/model_49137eb772a24065c66376939d08fcdf_0/Instance
+      decision: keep
+      category: desk_lamp
+      instruction: a slim black desk lamp standing on a table
+      evidence: target_replacement_round1_20261109/inspection_tile_review_05.jpg
+    - instance: /World/Meshes/Furnitures/lamp/model_50a0f2b4f6dc522b99bf90a924492c42_0/Instance
+      decision: keep
+      category: desk_lamp
+      instruction: a slim black desk lamp standing on a table
+      evidence: target_replacement_round1_20261109/inspection_tile_review_05.jpg
+    - instance: /World/Meshes/Furnitures/lamp/model_63fdfddb40a9aeaba3744f40ff3e1f0c_0/Instance
+      decision: keep
+      category: desk_lamp
+      instruction: a slim black desk lamp standing on a table
+      evidence: target_replacement_round1_20261109/inspection_tile_review_06.jpg
+    - instance: /World/Meshes/Furnitures/lamp/model_de14b86e1cb83d8cea18cfdd90a20e2e_0/Instance
+      decision: keep
+      category: desk_lamp
+      instruction: a slim black desk lamp standing on a table
+      evidence: target_replacement_round1_20261109/inspection_tile_review_06.jpg
+    - instance: /World/Meshes/Furnitures/desk/model_4963597694c02a8ad76f5175e26b4d2f_0/Instance
+      decision: keep
+      category: office_work_desk
+      instruction: a wooden office work desk with white legs beside a padded office
+        chair
+      evidence: semantic_scene3_remaining_inspection_v1/review_03.jpg
+    - instance: /World/Meshes/Furnitures/desk/model_7a683e33b165c80521179c7be8413f94_0/Instance
+      decision: keep
+      category: office_work_desk
+      instruction: a wooden office work desk with white legs beside a padded office
+        chair
+      evidence: semantic_scene3_remaining_inspection_v1/review_03.jpg
+    - instance: /World/Meshes/Furnitures/desk/model_a4b6334ebc5ee8062dd19143bf7fee34_0/Instance
+      decision: keep
+      category: office_work_desk
+      instruction: a wooden office work desk with white legs beside a padded office
+        chair
+      evidence: semantic_scene3_remaining_inspection_v1/review_04.jpg
+    - instance: /World/Meshes/Furnitures/desk/model_ce0818c055f8c31b23713293dcb54ded_0/Instance
+      decision: keep
+      category: office_work_desk
+      instruction: a wooden office work desk with white legs beside a padded office
+        chair
+      evidence: semantic_scene3_remaining_inspection_v1/review_04.jpg
+    - instance: /World/Meshes/Furnitures/desk/model_dde753b37121fdbcf88e7eff31fdc441_0/Instance
+      decision: keep
+      category: meeting_table
+      instruction: a long wooden meeting table with black metal legs
+      evidence: semantic_scene3_remaining_inspection_v1/review_04.jpg
+    - instance: /World/Meshes/Furnitures/desk/model_f0c11d15b40757118bc0962b7cbd399f_0/Instance
+      decision: keep
+      category: meeting_table
+      instruction: a long wooden meeting table with black metal legs
+      evidence: semantic_scene3_remaining_inspection_v1/review_05.jpg
+    - instance: /World/ground/terrain/Meshes/Animation/shoppingtrolley/model_e30d5f3642b3424a3bfa22c1a068b023_0/Instance
+      decision: keep
+      category: shoppingtrolley
+      instruction: a shopping cart
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene3_01.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/bookshelf/model_1763b582447ce7bb55a8bbd20653cb9f_0/Instance
+      decision: keep
+      category: bookcase
+      instruction: a white bookcase containing books
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene3_01.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/bookshelf/model_a674a0d8ce821694b435b83ab765e173_0/Instance
+      decision: keep
+      category: bookcase
+      instruction: a white bookcase containing books
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene3_01.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/chair/model_0d13da5824dbaaec163f01acfced4084_0/Instance
+      decision: keep
+      category: white_shell_dining_chair
+      instruction: a white molded dining chair with wooden legs
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene3_01.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/chair/model_3366ca6555a75d229b3f9f730c784093_0/Instance
+      decision: keep
+      category: white_shell_dining_chair
+      instruction: a white molded dining chair with wooden legs
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene3_01.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/chair/model_552223eccd50aabe8c6d071afe651d83_0/Instance
+      decision: keep
+      category: wooden_desk_chair
+      instruction: a dark wooden chair beside a writing desk
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene3_01.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/chair/model_577ad6f742e77f0a188c2f9a6404b05d_0/Instance
+      decision: keep
+      category: white_shell_dining_chair
+      instruction: a white molded dining chair with wooden legs
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene3_02.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/chair/model_5c7a74ab007c571f50d640c0229b4eac_0/Instance
+      decision: keep
+      category: wooden_desk_chair
+      instruction: a dark wooden chair beside a writing desk
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene3_02.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/chair/model_6c1a3a8e578395bdc76bb426ad4cca37_0/Instance
+      decision: keep
+      category: white_shell_dining_chair
+      instruction: a white molded dining chair with wooden legs
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene3_02.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/chair/model_88a062620e4b785433d29ed90ffb0946_0/Instance
+      decision: keep
+      category: white_shell_dining_chair
+      instruction: a white molded dining chair with wooden legs
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene3_02.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/chair/model_91e5c77c3d4f66394ac2efe1b29bde96_0/Instance
+      decision: keep
+      category: gray_upholstered_chair
+      instruction: a gray upholstered chair with wooden legs
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene3_02.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/chair/model_cb2424b17b3ee136f0c03469d0f2314a_0/Instance
+      decision: keep
+      category: gray_upholstered_chair
+      instruction: a gray upholstered chair with wooden legs
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene3_02.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/chair/model_df0ffcaac889032ad8cc2fc99b27b53c_0/Instance
+      decision: keep
+      category: gray_upholstered_chair
+      instruction: a gray upholstered chair with wooden legs
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene3_03.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/chair/model_e484200ff94a9411a071011c1be75969_0/Instance
+      decision: keep
+      category: gray_upholstered_chair
+      instruction: a gray upholstered chair with wooden legs
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene3_03.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/chair/model_eceb375485ff079bebf1b687af0deb76_0/Instance
+      decision: keep
+      category: white_shell_dining_chair
+      instruction: a white molded dining chair with wooden legs
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene3_03.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/chair/model_ede98489deaf30932f88af67e58e0d86_0/Instance
+      decision: keep
+      category: white_shell_dining_chair
+      instruction: a white molded dining chair with wooden legs
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene3_03.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/chair/model_f0c240de373c8fe1e61f452f1ed7c7ce_0/Instance
+      decision: keep
+      category: white_shell_dining_chair
+      instruction: a white molded dining chair with wooden legs
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene3_03.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/clock/model_192a38adf8a154f90eaca22c3c2877ab_0/Instance
+      decision: exclude
+      reason: Small tabletop accessory whose clock identity was not established visually;
+        not a clear primary target.
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene3_03.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/clock/model_61fdfb62bb537205d27d3a62b2eb8f80_0/Instance
+      decision: exclude
+      reason: Tiny wristwatch, not a scene clock; deprioritized as a primary target.
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene3_04.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/clock/model_9dd20104013e2815503335730829adc1_0/Instance
+      decision: keep
+      category: decorative_wall_clock
+      instruction: a wall clock with separate horizontal number bars
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene3_04.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/clock/model_d7d9edc23f2ea9c4481ad5d2ada458b7_0/Instance
+      decision: exclude
+      reason: Small tabletop accessory whose clock identity was not established visually;
+        not a clear primary target.
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene3_04.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/mirror/model_7fb39e7091393e521028fbc2dfde284b_0/Instance
+      decision: keep
+      category: mirror
+      instruction: a rectangular wall mirror
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene3_04.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/shelf/model_97f1fe41775e733b317803704013a2ab_0/Instance
+      decision: keep
+      category: bookcase
+      instruction: a white bookcase containing books
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene3_04.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/shelf/model_9b15c21ea2abb8dbee0d52ff41e5500d_0/Instance
+      decision: keep
+      category: bookcase
+      instruction: a white bookcase containing books
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene3_04.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/stool/model_346bf46b87aa3f24b13398eca366cf27_0/Instance
+      decision: keep
+      category: wicker_bar_stool
+      instruction: a wicker bar stool with a backrest
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene3_05.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/stool/model_4b2170f089c6a9b685641af0fc2a4aff_0/Instance
+      decision: keep
+      category: padded_ottoman
+      instruction: a yellow or orange padded ottoman
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene3_05.jpg
+  grCommercial_scene15:
+    reviewed_source_categories:
+    - mirror
+    - sink
+    - pot
+    - table
+    - bed
+    - blanket
+    - curtain
+    - faucet
+    - pillow
+    - plant
+    - shelf
+    annotations:
+    - instance: /World/Meshes/Furnitures/mirror/model_1b5994f197d58d73b8fb20bc19c37b96_0/Instance
+      decision: keep
+      category: round_wall_mirror
+      instruction: a round wall mirror
+      evidence: target_replacement_round1_20261109/inspection_tile_review_10.jpg
+    - instance: /World/Meshes/Furnitures/mirror/model_dab3262af0899544995fcb91a84e1e10_0/Instance
+      decision: keep
+      category: round_wall_mirror
+      instruction: a round wall mirror
+      evidence: target_replacement_round1_20261109/inspection_tile_review_10.jpg
+    - instance: /World/Meshes/Furnitures/mirror/model_f938b3799971f7e170645630abd1b779_0/Instance
+      decision: keep
+      category: round_wall_mirror
+      instruction: a round wall mirror
+      evidence: target_replacement_round1_20261109/inspection_tile_review_11.jpg
+    - instance: /World/Meshes/Furnitures/mirror/model_fce02a51e1a690df243cf11b1b9cf8de_0/Instance
+      decision: keep
+      category: round_wall_mirror
+      instruction: a round wall mirror
+      evidence: target_replacement_round1_20261109/inspection_tile_review_11.jpg
+    - instance: /World/Meshes/Furnitures/sink/model_2ba0b5c5c45767fea2c5b7e5ce47ac43_0/Instance
+      decision: keep
+      category: wall_mounted_washbasin
+      instruction: a white wall-mounted washbasin
+      evidence: target_replacement_round1_20261109/inspection_tile_review_11.jpg
+    - instance: /World/Meshes/Furnitures/sink/model_3849bbe8c4347e6a5be9fec92b357041_0/Instance
+      decision: keep
+      category: wall_mounted_washbasin
+      instruction: a white wall-mounted washbasin
+      evidence: target_replacement_round1_20261109/inspection_tile_review_12.jpg
+    - instance: /World/Meshes/Furnitures/sink/model_6870bb98c30651c45a683332cd9e13a2_0/Instance
+      decision: keep
+      category: wall_mounted_washbasin
+      instruction: a white wall-mounted washbasin
+      evidence: target_replacement_round1_20261109/inspection_tile_review_12.jpg
+    - instance: /World/Meshes/Furnitures/sink/model_f269c4ed241da1f36fd034b6e5d40b3b_0/Instance
+      decision: keep
+      category: wall_mounted_washbasin
+      instruction: a white wall-mounted washbasin
+      evidence: target_replacement_round1_20261109/inspection_tile_review_12.jpg
+    - instance: /World/ground/terrain/Meshes/Animation/pot/model_63c702bbf256fee37be6db6696636868_0/Instance
+      decision: keep
+      category: white_pitcher
+      instruction: a white water pitcher with a handle
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_01.jpg
+    - instance: /World/ground/terrain/Meshes/Animation/table/model_8009b36381395a23aaaac36bcf840b18_0/Instance
+      decision: keep
+      category: wooden_drawer_desk
+      instruction: a dark wooden desk with drawers
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_01.jpg
+    - instance: /World/ground/terrain/Meshes/Animation/table/model_b2e01f52ed7226435646fcb476990568_0/Instance
+      decision: keep
+      category: white_frame_desk
+      instruction: a white desk with a rectangular metal frame
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_01.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/bed/model_267a3706689f4366b6e6553e1e032dc6_0/Instance
+      decision: keep
+      category: bed
+      instruction: a wheeled examination bed
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_01.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/bed/model_3bb2d5e2220af917912e93eb8445307f_0/Instance
+      decision: keep
+      category: bed
+      instruction: a wheeled examination bed
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_01.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/bed/model_7aedcd93952d7b8b083109f3dd413a6a_0/Instance
+      decision: keep
+      category: bed
+      instruction: a wheeled examination bed
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_01.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/bed/model_7e47cd9c576ecd42ba1c8024d9a0aca8_0/Instance
+      decision: keep
+      category: bed
+      instruction: a wheeled examination bed
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_02.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/blanket/model_203482414172700f896a47717b4f6ff7_0/Instance
+      decision: keep
+      category: blanket
+      instruction: a blanket on an examination bed
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_02.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/curtain/model_0480f0671709d466264f527c975efda7_0/Instance
+      decision: keep
+      category: privacy_curtain
+      instruction: a blue medical privacy curtain
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_02.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/curtain/model_089405565c8eb9a2f548bded91d19f4e_0/Instance
+      decision: keep
+      category: window_blinds
+      instruction: horizontal window blinds
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_02.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/curtain/model_3770e82ecaf42b8236bc4a0a5e6b982f_0/Instance
+      decision: keep
+      category: privacy_curtain
+      instruction: a blue medical privacy curtain
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_02.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/curtain/model_7d927dadfb81203c774b502446b9b682_0/Instance
+      decision: keep
+      category: window_blinds
+      instruction: horizontal window blinds
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_02.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/curtain/model_8a60579a2fb06f3973fb13dd6e518b2f_0/Instance
+      decision: keep
+      category: privacy_curtain
+      instruction: a blue medical privacy curtain
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_03.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/curtain/model_8ae36c8c7bbcc9e3bcac18fe23e829a5_0/Instance
+      decision: keep
+      category: window_blinds
+      instruction: horizontal window blinds
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_03.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/curtain/model_a264e1d6adf8081b2578fc3511976346_0/Instance
+      decision: keep
+      category: privacy_curtain
+      instruction: a blue medical privacy curtain
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_03.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/curtain/model_b3c2f8e6e029ba9c4fc7d814b3a1bf2a_0/Instance
+      decision: keep
+      category: window_blinds
+      instruction: horizontal window blinds
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_03.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/faucet/model_286a364bf36f9f601c03422be386608a_0/Instance
+      decision: keep
+      category: faucet
+      instruction: a faucet above a washbasin
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_03.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/faucet/model_345f50fd3dec9f93ddbe4b2ce8a79eb2_0/Instance
+      decision: keep
+      category: faucet
+      instruction: a faucet above a washbasin
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_03.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/faucet/model_7f090d1ee3847b560cace1b28eb7f27b_0/Instance
+      decision: keep
+      category: faucet
+      instruction: a faucet above a washbasin
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_04.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/faucet/model_9a7f0b063d6c503930afc8ca3afd67a1_0/Instance
+      decision: keep
+      category: faucet
+      instruction: a faucet above a washbasin
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_04.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/pillow/model_06973c7e04a540eedd03e66c99c050df_0/Instance
+      decision: keep
+      category: pillow
+      instruction: a pillow on an examination bed
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_04.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/pillow/model_7c8569e00b480aadc834cc0cf40ca741_0/Instance
+      decision: keep
+      category: pillow
+      instruction: a pillow on an examination bed
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_04.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/pillow/model_89b0d8ed7ea91ac103d379858719e21b_0/Instance
+      decision: keep
+      category: pillow
+      instruction: a pillow on an examination bed
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_04.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/plant/model_0318ed6bf511eb6b88650aaefa9d1195_0/Instance
+      decision: keep
+      category: leafy_plant
+      instruction: a leafy green plant
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_04.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/plant/model_435b25c4bf85122babc7c175be531655_0/Instance
+      decision: keep
+      category: leafy_plant
+      instruction: a leafy green plant
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_05.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/plant/model_8bf83283e7db05346c8cdf9d6cc3b812_0/Instance
+      decision: keep
+      category: flower_arrangement
+      instruction: an arrangement of flowers
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_05.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/plant/model_c5e7629bf2f1579a75b00d4b327e3d15_0/Instance
+      decision: exclude
+      reason: A loose thin decorative flowering branch is not a clear standalone primary
+        target.
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_05.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/plant/model_f330e235acb0a149e678bc164264767f_0/Instance
+      decision: keep
+      category: flower_arrangement
+      instruction: an arrangement of flowers
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_05.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/shelf/model_60ebc8f2f7d1e700372eb928002ef8d4_0/Instance
+      decision: keep
+      category: coat_rack
+      instruction: a wooden freestanding coat rack holding a white coat
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_05.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/shelf/model_92d277b21245b3bf26b4957cc27a2462_0/Instance
+      decision: keep
+      category: coat_rack
+      instruction: a wooden freestanding coat rack holding a white coat
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_05.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/shelf/model_c325596eafe950ae9372381ad7259c69_0/Instance
+      decision: keep
+      category: coat_rack
+      instruction: a wooden freestanding coat rack holding a white coat
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_06.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/shelf/model_e97b7b005f5193ac686fbdc52811fef2_0/Instance
+      decision: keep
+      category: coat_rack
+      instruction: a wooden freestanding coat rack holding a white coat
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_06.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/table/model_4b4f8d94b59f8b395797cd525b3504e6_0/Instance
+      decision: keep
+      category: white_frame_desk
+      instruction: a white desk with a rectangular metal frame
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_06.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/table/model_6949af668a533214485b3c954e36f6fb_0/Instance
+      decision: keep
+      category: round_pedestal_side_table
+      instruction: a small round pedestal side table
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_06.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/table/model_9c412d4ad8afde4fe98733567f408d19_0/Instance
+      decision: keep
+      category: white_frame_desk
+      instruction: a white desk with a rectangular metal frame
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_06.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/table/model_c9920b3a8bf86d49cf35652b5c06edac_0/Instance
+      decision: keep
+      category: round_pedestal_side_table
+      instruction: a small round pedestal side table
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene15_06.jpg
+  grCommercial_scene18:
+    reviewed_source_categories:
+    - shoppingtrolley
+    - teatable
+    - trashcan
+    - couch
+    - piano
+    - shelf
+    annotations:
+    - instance: /World/ground/terrain/Meshes/Animation/shoppingtrolley/model_0d35493da41567973f11fd850fdfeb78_0/Instance
+      decision: keep
+      category: shoppingtrolley
+      instruction: a shopping cart
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene18_01.jpg
+    - instance: /World/ground/terrain/Meshes/Animation/shoppingtrolley/model_aaa8c0bd0910915a73a3daeb25368f2d_0/Instance
+      decision: keep
+      category: shoppingtrolley
+      instruction: a shopping cart
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene18_01.jpg
+    - instance: /World/ground/terrain/Meshes/Animation/shoppingtrolley/model_dcc3b5a182d9db21db3e277262bdb2b0_0/Instance
+      decision: keep
+      category: shoppingtrolley
+      instruction: a shopping cart
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene18_01.jpg
+    - instance: /World/ground/terrain/Meshes/Animation/shoppingtrolley/model_f5af2341e6c05ee3a6b0f234a3305e03_0/Instance
+      decision: keep
+      category: shoppingtrolley
+      instruction: a shopping cart
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene18_01.jpg
+    - instance: /World/ground/terrain/Meshes/Animation/teatable/model_09733501d6dcfc455ac60f8b4c0dfefa_0/Instance
+      decision: keep
+      category: coffee_table
+      instruction: a low metal coffee table
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene18_01.jpg
+    - instance: /World/ground/terrain/Meshes/Animation/teatable/model_69ac13833a8696b5cabdc316b77b9a22_0/Instance
+      decision: keep
+      category: coffee_table
+      instruction: a low metal coffee table
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene18_01.jpg
+    - instance: /World/ground/terrain/Meshes/Animation/trashcan/model_31874d3e0d976a10faf400186faa118e_0/Instance
+      decision: keep
+      category: trashcan
+      instruction: a white waste bin
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene18_02.jpg
+    - instance: /World/ground/terrain/Meshes/Animation/trashcan/model_83806a50a30ae528ab2ff7ef192b567e_0/Instance
+      decision: keep
+      category: trashcan
+      instruction: a white waste bin
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene18_02.jpg
+    - instance: /World/ground/terrain/Meshes/Animation/trashcan/model_eaeec85d61d554619ea2da15d26066dc_0/Instance
+      decision: keep
+      category: trashcan
+      instruction: a white waste bin
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene18_02.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/couch/model_04d35a5a3ee3bed56e2b1fbd16c5b63b_0/Instance
+      decision: keep
+      category: couch
+      instruction: a gray upholstered sofa
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene18_02.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/couch/model_5a39cf0333c11fd8420194a275ce0b9d_0/Instance
+      decision: keep
+      category: couch
+      instruction: a gray upholstered sofa
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene18_02.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/couch/model_633600252b21a0fdca0363718f8ca534_0/Instance
+      decision: keep
+      category: couch
+      instruction: a gray upholstered sofa
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene18_02.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/couch/model_94910685b2f91a9cb4f09d2f0b162d76_0/Instance
+      decision: keep
+      category: couch
+      instruction: a gray upholstered sofa
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene18_03.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/piano/model_b28c2b582761f6156f1f76734ad5e31f_0/Instance
+      decision: keep
+      category: piano
+      instruction: a piano
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene18_03.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/shelf/model_866cfd1c3289efee96d596af15f60d38_0/Instance
+      decision: keep
+      category: ball_storage_rack
+      instruction: a wheeled rack holding basketballs and soccer balls
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene18_03.jpg
+  grCommercial_scene19:
+    reviewed_source_categories:
+    - basket
+    - microwave
+    - trashcan
+    - cabinet
+    - chair
+    - laptop
+    annotations:
+    - instance: /World/ground/terrain/Meshes/Animation/basket/model_8438bcb5ea63d993807c417e709a2b11_0/Instance
+      decision: keep
+      category: basket
+      instruction: a carrying basket
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene19_01.jpg
+    - instance: /World/ground/terrain/Meshes/Animation/basket/model_8438bcb5ea63d993807c417e709a2b11_1/Instance
+      decision: keep
+      category: basket
+      instruction: a carrying basket
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene19_01.jpg
+    - instance: /World/ground/terrain/Meshes/Animation/basket/model_8438bcb5ea63d993807c417e709a2b11_2/Instance
+      decision: keep
+      category: basket
+      instruction: a carrying basket
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene19_01.jpg
+    - instance: /World/ground/terrain/Meshes/Animation/basket/model_8438bcb5ea63d993807c417e709a2b11_3/Instance
+      decision: keep
+      category: basket
+      instruction: a carrying basket
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene19_01.jpg
+    - instance: /World/ground/terrain/Meshes/Animation/microwave/model_441b32ca92c12dd167cea85dc6ee0952_0/Instance
+      decision: keep
+      category: microwave
+      instruction: a microwave oven
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene19_01.jpg
+    - instance: /World/ground/terrain/Meshes/Animation/trashcan/model_3a2ee835736862f79449629267dbd833_0/Instance
+      decision: keep
+      category: trashcan
+      instruction: a waste bin
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene19_01.jpg
+    - instance: /World/ground/terrain/Meshes/Animation/trashcan/model_756227c131e6145f2d62477bd0e50a33_0/Instance
+      decision: keep
+      category: trashcan
+      instruction: a waste bin
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene19_02.jpg
+    - instance: /World/ground/terrain/Meshes/Animation/trashcan/model_9a77f440a1ac94ab88677975d8a46a23_0/Instance
+      decision: keep
+      category: trashcan
+      instruction: a waste bin
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene19_02.jpg
+    - instance: /World/ground/terrain/Meshes/Animation/trashcan/model_f4299178d7450fb3e3c7b146ef06d736_0/Instance
+      decision: keep
+      category: trashcan
+      instruction: a waste bin
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene19_02.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/cabinet/model_45aa0d91e9ce7bc0399db186cf574f22_0/Instance
+      decision: keep
+      category: stocked_display_shelf
+      instruction: a tall store display shelf stocked with packaged goods
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene19_02.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/cabinet/model_5ca5270d93489347b442aecbf6f1e0ee_0/Instance
+      decision: keep
+      category: checkout_counter
+      instruction: a white checkout counter
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene19_02.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/cabinet/model_9d138299bc8dd44e7bcd715b6a29dfce_0/Instance
+      decision: keep
+      category: beverage_refrigerator
+      instruction: a glass-door refrigerator containing bottles
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene19_02.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/chair/model_57ce03b23c3ad2e125b113430b618ae9_0/Instance
+      decision: keep
+      category: chair
+      instruction: a white chair with an open geometric backrest
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene19_03.jpg
+    - instance: /World/ground/terrain/Meshes/Furnitures/laptop/model_2a48bc1ab92486098e8ca6149f9967f5_0/Instance
+      decision: keep
+      category: point_of_sale_terminal
+      instruction: a point-of-sale touchscreen at a checkout counter
+      evidence: completion_20261109/indoor_inventory/review_sheets/grCommercial_scene19_03.jpg

@@ -28,6 +28,7 @@ MANIFEST
 
 *.png
 *.npy
+!baselines/sg_vln/tools/*.npy
 
 offline_data/*
 navverse_tools/texture_downsampling/.local_tools/

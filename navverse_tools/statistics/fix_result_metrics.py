@@ -8,6 +8,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from navverse.spl import reported_spl
+
 
 RESULT_FILENAMES = ("result.json", "results.json")
 OUTPUT_NAME = "result_fix.json"
@@ -339,6 +341,8 @@ def fix_record(
     trajectory_points: list[tuple[int, tuple[float, float]]],
 ) -> dict[str, Any]:
     fixed = dict(record)
+    fixed["spl"] = reported_spl(record, record.get("goal_scoring") or {})
+    fixed.pop("soft_spl", None)
     covered_area = to_float(fixed.get("covered_area"))
     path_length = to_float(fixed.get("path_length"))
     if covered_area is not None and path_length is not None:

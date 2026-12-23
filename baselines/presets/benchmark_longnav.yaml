@@ -4,7 +4,7 @@ launcher:
   conda_env_variable: NAVVERSE_LONGNAV_ENV
 arguments:
   backend: isaac
-  episode_labels: test
+  episode_labels: benchmark500
   agent: LongNav
   primary_camera: pov
   mapping_cameras: pov

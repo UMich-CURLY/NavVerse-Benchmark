@@ -3,7 +3,7 @@ launcher:
   conda_env: navverse
 arguments:
   backend: isaac
-  episode_labels: test
+  episode_labels: benchmark500
   agent: OracleDiscreteAction
   oracle_discrete_angle_threshold_deg: 15.0
   oracle_discrete_waypoint_switch_distance_m: 0.5

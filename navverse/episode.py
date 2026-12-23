@@ -3,6 +3,7 @@ import os
 import re
 from copy import deepcopy
 
+from navverse.goal_geometry import episode_target_key
 
 # Trailing _<digits> on an objnav class label is the sub-class id we strip to
 # get the broad shop class (e.g. "restaurant_7" -> "restaurant", "fast_food_5"
@@ -26,6 +27,9 @@ def episode_target_type(episode):
         raise ValueError(f"Invalid target_type {target_type!r} in {episode['episode_label']}")
     if target_type in {"obj", "place"}:
         return target_type
+    key = episode_target_key(episode)
+    if key is not None:
+        return key[0]
     goals = episode.get("goals", [])
     index = episode.get("closest_goal_idx", 0)
     goal_type = goals[index].get("type") if 0 <= index < len(goals) else None
@@ -35,6 +39,10 @@ def episode_target_type(episode):
 def episode_instruction(episode, instruction_type):
     if instruction_type not in {"target", "vln"}:
         raise ValueError(f"Invalid instruction_type {instruction_type!r}")
+    if instruction_type == "target" and episode.get("goal_scoring_version") == "semantic_aabb_v1":
+        from navverse.target_catalog import semantic_instruction
+
+        return semantic_instruction(episode)
     instructions = episode.get("instructions")
     if instructions is not None:
         matches = [item["instruction_content"] for item in instructions
@@ -44,6 +52,8 @@ def episode_instruction(episode, instruction_type):
         return matches[0]
     if instruction_type == "vln":
         content = episode.get("instruction")
+    elif (key := episode_target_key(episode)) is not None:
+        content = key[1]
     elif episode_target_type(episode) == "place":
         content = episode.get("placenav_goal") or episode.get("instruction")
     else:
@@ -137,7 +147,6 @@ class VLNEpisode(dict):
                 print(f"Error loading episode from {json_path}: {e}")
                 continue
         episodes.sort(key=lambda x: (x.scene_id, x.episode_id))
-        _expand_store_class_goals(episodes)
         return episodes
 
 
@@ -192,47 +201,3 @@ def load_episode_set(json_folder):
 
 def save_episodes(episodes, json_path):
     json.dump(episodes, open(json_path, 'w'), indent=4)
-
-
-def _expand_store_class_goals(episodes):
-    """For store scenes, broaden each episode's goals to include every instance
-    sharing the same broad shop class across sibling episodes in that scene.
-
-    Why: store-scene objnav labels carry both a class and a sub-class id (e.g.
-    "restaurant_7"), but the instruction sent to the agent is stripped to the
-    broad class ("restaurant") by navverse/sim.py. With only the broad-class
-    cue, reaching any "restaurant_*" instance is a fair success. DistanceToGoal
-    already returns the min over goals[], so appending sibling instances makes
-    the metric match the prompt's resolution.
-    """
-    scene_to_episodes = {}
-    for ep in episodes:
-        if not _is_store_scene(ep.get("scene_id", "")):
-            continue
-        scene_to_episodes.setdefault(ep["scene_id"], []).append(ep)
-
-    for scene_id, scene_episodes in scene_to_episodes.items():
-        class_to_goals = {}
-        for ep in scene_episodes:
-            broad = _broad_shop_class(ep.get("objnav", ""))
-            if not broad:
-                continue
-            bucket = class_to_goals.setdefault(broad, {})
-            for goal in ep.get("goals", []):
-                instance = goal.get("instance", "")
-                if instance and instance not in bucket:
-                    bucket[instance] = deepcopy(goal)
-
-        for ep in scene_episodes:
-            broad = _broad_shop_class(ep.get("objnav", ""))
-            if broad not in class_to_goals:
-                continue
-            original_goals = ep.get("goals", [])
-            original_instances = {g.get("instance") for g in original_goals}
-            sibling_goals = [
-                goal
-                for inst, goal in class_to_goals[broad].items()
-                if inst not in original_instances
-            ]
-            if sibling_goals:
-                ep["goals"] = list(original_goals) + sibling_goals

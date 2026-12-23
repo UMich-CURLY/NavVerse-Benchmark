@@ -147,6 +147,7 @@ class WaypointFollower:
         device,
         max_vel=[1.5, 1.0, 1.0],
         min_vel=[0.3, 0.1, 0.3],
+        final_min_vel=None,
         kp=[2.0, 0.5, 2.0],
         ki=[0.0, 0.0, 0.0], # [0.1, 0.1, 0.1]
         kd=[0.0, 0.0, 0.0], # [3, 3, 1]
@@ -163,6 +164,7 @@ class WaypointFollower:
         self.device = device
         self.max_vel = np.array(max_vel)
         self.min_vel = np.array(min_vel)
+        self.final_min_vel = self.min_vel.copy() if final_min_vel is None else np.array(final_min_vel)
         self.kp = np.array(kp)
         self.ki = np.array(ki)
         self.kd = np.array(kd)
@@ -176,17 +178,29 @@ class WaypointFollower:
         self.lateral_turn_damping_yaw = lateral_turn_damping_yaw
         self.current_wp_idx = 0
         self.error_integral = np.zeros(3)
-        self.last_error = np.zeros(3)
         self.arrived_at_goal = False
         self.prefer_forward = prefer_forward
+        self.pure_turn_yaw = None
+        self.previous_pose = None
     
     def reset(self):
         self.arrived_at_goal = False
         self.current_wp_idx = 0
         self.error_integral = np.zeros(3)
-        self.last_error = np.zeros(3)
+        self.pure_turn_yaw = None
+        self.previous_pose = None
+
+    def _body_velocity(self, base_xy, base_yaw, dt):
+        pose = np.array([base_xy[0], base_xy[1], base_yaw], dtype=float)
+        velocity = np.zeros(3, dtype=float)
+        if self.previous_pose is not None and dt > 0.0:
+            delta = pose[:2] - self.previous_pose[:2]
+            velocity[0], velocity[1] = world_to_body(delta[0] / dt, delta[1] / dt, base_yaw)
+            velocity[2] = wrap_to_pi(base_yaw - self.previous_pose[2]) / dt
+        self.previous_pose = pose
+        return velocity
     
-    def update(self, cam_pos, cam_quat, waypoints_world, verbose=False):
+    def update(self, cam_pos, cam_quat, waypoints_world, verbose=False, dt=1.0):
         device = self.device
         current_wp_idx = self.current_wp_idx
 
@@ -194,13 +208,37 @@ class WaypointFollower:
         if waypoints_world is None or len(waypoints_world) == 0:
             return torch.tensor([[0.0, 0.0, 0.0]], device=device, dtype=torch.float32)
 
+        base_xy = np.array(cam_pos[:2])
+        base_yaw = R.from_quat(cam_quat).as_euler('ZYX')[0]
+        body_velocity = self._body_velocity(base_xy, base_yaw, float(dt))
+
+        if self.pure_turn_yaw is not None:
+            yaw_error = wrap_to_pi(self.pure_turn_yaw - base_yaw)
+            final_waypoint = np.asarray(waypoints_world[-1], dtype=float)
+            position_error = final_waypoint[:2] - np.asarray(cam_pos[:2], dtype=float)
+            position_distance = float(np.linalg.norm(position_error))
+            if abs(yaw_error) <= self.term_yaw and position_distance <= self.term_dist:
+                self.arrived_at_goal = True
+                return torch.tensor([[0.0, 0.0, 0.0]], device=device, dtype=torch.float32)
+            self.arrived_at_goal = False
+            if abs(yaw_error) > self.term_yaw:
+                yaw_rate = self.kp[2] * yaw_error - self.kd[2] * body_velocity[2]
+                command = np.array([0.0, 0.0, yaw_rate], dtype=float)
+            else:
+                ex_b, ey_b = world_to_body(*position_error, base_yaw)
+                command = np.array([
+                    self.kp[0] * ex_b - self.kd[0] * body_velocity[0],
+                    self.kp[1] * ey_b - self.kd[1] * body_velocity[1],
+                    -self.kd[2] * body_velocity[2],
+                ], dtype=float)
+            command = np.clip(command, -self.max_vel, self.max_vel)
+            return torch.tensor(command[None, :], device=device, dtype=torch.float32)
+
         num_wps = len(waypoints_world)
         # Clamp current index to valid range (do not append/alter original path)
         if current_wp_idx >= num_wps:
             current_wp_idx = num_wps - 1
 
-        base_xy = np.array(cam_pos[:2])
-        base_yaw = R.from_quat(cam_quat).as_euler('ZYX')[0]
         waypoints_world = np.array(waypoints_world)
 
         final_wp = waypoints_world[-1]
@@ -211,8 +249,9 @@ class WaypointFollower:
         if final_dist < self.term_dist and final_yaw_reached:
             self.current_wp_idx = num_wps - 1
             self.arrived_at_goal = True
-            print(f"[PLAN] Reached goal")
+            print("[PLAN] Reached goal")
             return torch.tensor([[0.0, 0.0, 0.0]], device=device, dtype=torch.float32)
+        self.arrived_at_goal = False
 
         # 1) Find nearest forward waypoint to avoid going backwards
         #    Only consider waypoints from current_wp_idx forward
@@ -232,7 +271,6 @@ class WaypointFollower:
                 break
         if target_idx != current_wp_idx:
             self.error_integral = np.zeros(3)
-            self.last_error = np.zeros(3)
         current_wp_idx = target_idx
         is_final_segment = (current_wp_idx == num_wps - 1)
         target_wp = waypoints_world[target_idx].copy()
@@ -269,21 +307,18 @@ class WaypointFollower:
         error = np.array([ex_b, lateral_error, ang_err])
         self.error_integral += error
         self.error_integral = np.clip(self.error_integral, -self.max_integral, self.max_integral)
-        error_derivative = error - self.last_error
-        self.last_error = error
-
         # Linear velocities: proportional to lookahead vector, clipped by given maxima
-        # TODO: I and D terms should consider dt
-        vel = self.kp * error + self.ki * self.error_integral + self.kd * error_derivative
+        vel = self.kp * error + self.ki * self.error_integral - self.kd * body_velocity
 
         # enforce minimum velocities when far from goal
+        min_vel = self.final_min_vel if is_final_segment else self.min_vel
         for i, diff in enumerate([ex_b, ey_b]):
-            if abs(diff) > arrive_dist and abs(vel[i]) < self.min_vel[i]:
+            if abs(diff) > arrive_dist and abs(vel[i]) < min_vel[i]:
                 sign_source = vel[i] if abs(vel[i]) > 1e-6 else diff
-                vel[i] = math.copysign(self.min_vel[i], sign_source)
-        if abs(ang_err) > arrive_yaw and abs(vel[2]) < self.min_vel[2]:
+                vel[i] = math.copysign(min_vel[i], sign_source)
+        if abs(ang_err) > arrive_yaw and abs(vel[2]) < min_vel[2]:
             sign_source = vel[2] if abs(vel[2]) > 1e-6 else ang_err
-            vel[2] = math.copysign(self.min_vel[2], sign_source)
+            vel[2] = math.copysign(min_vel[2], sign_source)
 
         # if the angle error is too large, set linear velocity to 0
         if abs(ang_err) > np.deg2rad(30.0) and self.prefer_forward:
@@ -311,7 +346,7 @@ class WaypointFollower:
                 # vx, vy, vw = 0.0, 0.0, 0.0
                 current_wp_idx = num_wps - 1
                 self.arrived_at_goal = True
-                print(f"[PLAN] Reached goal")
+                print("[PLAN] Reached goal")
             else:
                 current_wp_idx += 1
                 print(f"[PLAN] Reached waypoint {current_wp_idx}/{num_wps}")

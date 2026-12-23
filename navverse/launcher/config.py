@@ -6,9 +6,10 @@ from typing import Any
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-TASKS = ("setup", "download", "build", "benchmark")
+TASKS = ("setup", "download", "build", "keyboard-test", "benchmark")
 BACKENDS = ("native", "docker", "sagemaker")
-DEFAULT_BENCHMARK_PRESET = "benchmark_uninavid_450"
+DEFAULT_BENCHMARK_PRESET = "benchmark_uninavid"
+DEFAULT_KEYBOARD_TEST_EPISODE_LABEL = "benchmark500:innout_harvard_9"
 
 
 def _runtime_path(name: str, default: str) -> str:

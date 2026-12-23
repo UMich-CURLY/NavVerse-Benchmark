@@ -1,0 +1,41 @@
+experiment_name: "ObjectOnlyFallback_ExploitationFirst"
+evaluation: "local"
+reasoning: "both"
+scenegraph: "node"
+visualize: true
+split_l: 18
+split_r: 20
+score_wo_room: false
+score_wo_graph: false
+score_wo_node: false
+log_file: true
+
+perception_module: "GTPerception"
+planner_module: "ImagineNavPlanner"
+
+utility:
+  trade_off:
+    exploitation: 1.0
+    exploration: 1.0
+    distance: 0.5
+    mixing: ObjectOnlyFallback
+    object_fallback_threshold: 0.08
+  hierarchical:
+    room: false
+    region: false
+    object: true
+    perception_conf: false
+  exploitation:
+    mode: graph
+  exploration:
+    mode: pathmean
+    raycast_range: 96
+    fov: 3.1415
+    grid_prior: 0.00002
+    distance_decay: 0.007
+    step_discount: 0.996
+
+  prediction: false
+  object_correlation: visual
+  region_correlation: cooccurrence
+  llm: "qwen2.5:7b"

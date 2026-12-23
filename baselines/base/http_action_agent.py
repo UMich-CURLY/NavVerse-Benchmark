@@ -14,6 +14,7 @@ import requests
 from PIL import Image
 
 from baselines.base.base_agent import BaseAgent
+from baselines.multi_env import agent_index
 from navverse.termination_cfg import DEFAULT_EPISODE_TIMEOUT_S
 
 
@@ -48,7 +49,7 @@ class HTTPActionServerAgent(BaseAgent):
         self.argument_prefix = argument_prefix
         self.uses_depth = uses_depth
         self.l_step = 0
-        self.worker_id = int(getattr(args, "process_label", 0) or 0)
+        self.worker_id = agent_index(args)
         self._server_proc = None
         self._server_log_handle = None
         self._needs_reset = True

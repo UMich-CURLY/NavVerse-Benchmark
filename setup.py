@@ -2,7 +2,7 @@ from setuptools import find_packages, setup
 
 setup(
     name="navverse",
-    version="0.1.0",
+    version="1.1.0",
     description="NavVerse core runtime and robots package",
     license="Apache-2.0",
     packages=[

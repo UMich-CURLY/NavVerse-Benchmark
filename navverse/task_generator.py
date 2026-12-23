@@ -28,7 +28,9 @@ import isaacsim.core.utils.prims as prim_utils
 import navverse.navmesh as navmesh_utils
 from navverse.termination_cfg import DEFAULT_EPISODE_TIMEOUT_S
 from navverse.path_following import calc_yaw
-from navverse.vln_env_wrapper import set_robot_pose
+from navverse.goal_geometry import point_to_aabb_distances
+from navverse.measures import SUCCESS_DISTANCE
+from navverse.vln_env_wrapper import reset_robot_joints, set_robot_pose
 from navverse.utils.astar import BevAStarReferencePlanner
 from scipy.spatial.transform import Rotation as R
 from tqdm import tqdm
@@ -52,6 +54,10 @@ class TaskGenerator:
             getattr(args, "tg_config_path", None),
             scene_id=getattr(args, "test_scene_id", None),
         )
+        protocol = getattr(args, "episode_protocol", None)
+        if protocol:
+            scene_type, _ = parse_scene_id(args.test_scene_id)
+            config_path = Path(args.config).resolve().parent / protocol["scene_configs"][scene_type]
         self.args.tg_config_path = str(config_path)
         self.task_config = load_config(config_path)
         self.parse_config(self.task_config)
@@ -108,6 +114,10 @@ class TaskGenerator:
     def _episode_base_data(self):
         data = deepcopy(self.cfg.scene)
         data.setdefault("config", getattr(self.args, "tg_config_path", None))
+        protocol = getattr(self.args, "episode_protocol", None)
+        if protocol:
+            data["episode_protocol"] = protocol["version"]
+            data["goal_scoring_version"] = protocol["goal_scoring"]
         episode_data_namespace = self._flow("episode_data_namespace")
         if episode_data_namespace:
             data["episode_data_namespace"] = str(episode_data_namespace)
@@ -289,7 +299,7 @@ class TaskGenerator:
         return bool(self.vln_sim.waypoint_follower.arrived_at_goal)
 
     def _configure_task_generation_follower(self):
-        self.vln_sim.configure_waypoint_follower_profile("task_generation", reset_to_default=False)
+        self.vln_sim.configure_task_generation_follower(self.current_episode["scene_id"])
         final_dist = float(self._check("follower_term_dist_m", 0.3))
         if final_dist > 0.0:
             self.vln_sim.waypoint_follower.term_dist = max(
@@ -304,6 +314,16 @@ class TaskGenerator:
         return self.env.measure_manager.get_measurements()
 
     def _episode_quality_failure(self, measurements, recorder):
+        position, _ = self.env.get_body_pose()
+        bounds = []
+        for goal in self.current_episode["goals"]:
+            prim = self.env.scene.stage.GetPrimAtPath(goal["instance"])
+            if not prim.IsValid():
+                return f"missing_goal_prim:{goal['instance']}"
+            bounds.append(self.env.get_prim_bounding_box(goal["instance"]))
+        distance = float(np.min(point_to_aabb_distances(position, bounds)))
+        if distance >= SUCCESS_DISTANCE:
+            return f"goal_bbox_distance={distance:.2f} >= {SUCCESS_DISTANCE:.2f}"
         quality = recorder.quality_summary()
         max_pov_black_ratio = float(self._check("max_pov_black_frame_ratio", 0.05))
         if quality["pov_black_ratio"] > max_pov_black_ratio:
@@ -895,7 +915,7 @@ class TaskGenerator:
                 check_done = True
             elif self._arrived_for_task_generation(measurements):
                 measurements = self._mark_stop_for_task_generation_success()
-                print("[TG] Measures: ", ", ".join([f"{k}={v:.2f}" for k, v in measurements.items()]))
+                print("[TG] Measures: ", ", ".join(f"{k}=N/A" if v is None else f"{k}={v:.2f}" for k, v in measurements.items()))
                 # check episode quality by metrics
                 if measurements["success"] != 1.0:
                     print(f'[TG] episode {self.current_episode.episode_id} failed: follower reached final waypoint but success=0')
@@ -2573,18 +2593,7 @@ class TaskGenerator:
         return target_ids
 
     def _reset_robot_joints_for_visibility(self):
-        robot = self.manager_env.scene["robot"]
-        with torch.inference_mode():
-            if hasattr(robot.data, "default_joint_pos"):
-                joint_pos = robot.data.default_joint_pos.to(device=robot.device, dtype=robot.data.joint_pos.dtype).clone()
-                joint_vel = torch.zeros_like(robot.data.joint_vel)
-                robot.write_joint_position_to_sim(joint_pos)
-                robot.write_joint_velocity_to_sim(joint_vel)
-                if hasattr(robot, "set_joint_position_target"):
-                    robot.set_joint_position_target(joint_pos)
-                if hasattr(robot, "set_joint_velocity_target"):
-                    robot.set_joint_velocity_target(joint_vel)
-            robot.write_data_to_sim()
+        reset_robot_joints(self.manager_env.scene["robot"])
 
     def _robot_pose_is_stable_for_visibility(self, endpoint):
         robot = self.manager_env.scene["robot"]

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import imageio.v2 as imageio
+import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
@@ -52,7 +53,79 @@ def _encode_jpeg(image, quality=88):
     return buffer.getvalue()
 
 
-def capture_modern_video_sample(pov, third_person, step, action):
+def project_world_points(points, camera_pose, image_size, hfov_deg):
+    """Project world points through an OpenGL camera without mirroring points behind it."""
+    width, height = image_size
+    points = np.asarray(points, dtype=float)
+    camera_pose = np.asarray(camera_pose, dtype=float)
+    if points.ndim != 2 or points.shape[1] != 3 or camera_pose.shape != (4, 4):
+        raise ValueError("Projection requires Nx3 points and a 4x4 camera pose")
+    if not 0 < float(hfov_deg) < 180:
+        raise ValueError("Horizontal field of view must be between0 and180 degrees")
+    camera_points = (points - camera_pose[:3, 3]) @ camera_pose[:3, :3]
+    depth = -camera_points[:, 2]
+    visible = np.isfinite(camera_points).all(axis=1) & (depth > 0.05)
+    focal = width / (2.0 * np.tan(np.deg2rad(hfov_deg) / 2.0))
+    safe_depth = np.where(visible, depth, 1.0)
+    pixels = np.column_stack((
+        width / 2.0 + focal * camera_points[:, 0] / safe_depth,
+        height / 2.0 - focal * camera_points[:, 1] / safe_depth,
+    ))
+    return pixels, visible
+
+
+def overlay_policy_trajectory(image, waypoints, robot_pose, camera_pose, hfov_deg,
+                              robot_height=0.61, commanded_points=None):
+    """Draw the model path on a video copy, leaving policy observations untouched."""
+    output = np.asarray(image).copy()
+    waypoints = np.asarray(waypoints, dtype=float)
+    robot_pose = np.asarray(robot_pose, dtype=float)
+    if waypoints.ndim != 2 or waypoints.shape[1] != 3 or robot_pose.shape != (4, 4):
+        raise ValueError("Policy overlay requires world SE(2) waypoints and a robot pose")
+    if not len(waypoints):
+        return output
+    height, width = output.shape[:2]
+    ground_z = robot_pose[2, 3] - float(robot_height) + 0.06
+    points = np.column_stack((waypoints[:, :2], np.full(len(waypoints), ground_z)))
+    points = np.vstack(([robot_pose[0, 3], robot_pose[1, 3], ground_z], points))
+    pixels, visible = project_world_points(points, camera_pose, (width, height), hfov_deg)
+    pixels = np.clip(np.nan_to_num(pixels), -4 * max(width, height), 4 * max(width, height))
+    pixels = np.rint(pixels).astype(np.int32)
+    commanded = len(waypoints) if commanded_points is None else int(commanded_points)
+    predicted_color, command_color = (238, 85, 201), (55, 222, 255)
+    drawn = False
+    for index in range(1, len(points)):
+        if not (visible[index - 1] and visible[index]):
+            continue
+        color = command_color if index <= commanded else predicted_color
+        start, end = tuple(pixels[index - 1]), tuple(pixels[index])
+        cv2.line(output, start, end, (20, 25, 35), 7, cv2.LINE_AA)
+        cv2.line(output, start, end, color, 4, cv2.LINE_AA)
+        cv2.circle(output, end, 3, (255, 255, 255), -1, cv2.LINE_AA)
+        drawn = True
+    if drawn:
+        if commanded >= len(waypoints):
+            cv2.rectangle(output, (6, 6), (163, 29), (15, 25, 40), -1)
+            cv2.putText(output, "Policy / commanded", (12, 22), cv2.FONT_HERSHEY_SIMPLEX,
+                        0.43, command_color, 1, cv2.LINE_AA)
+        else:
+            cv2.rectangle(output, (6, 6), (220, 29), (15, 25, 40), -1)
+            cv2.putText(output, "Policy", (12, 22), cv2.FONT_HERSHEY_SIMPLEX,
+                        0.43, predicted_color, 1, cv2.LINE_AA)
+            cv2.putText(output, "Commanded", (91, 22), cv2.FONT_HERSHEY_SIMPLEX,
+                        0.43, command_color, 1, cv2.LINE_AA)
+    return output
+
+
+def capture_modern_video_sample(pov, third_person, step, action, *, policy_waypoints=None,
+                                robot_pose=None, camera_pose=None, hfov_deg=None,
+                                robot_height=0.61, commanded_points=None):
+    if (third_person is not None and policy_waypoints is not None
+            and robot_pose is not None and camera_pose is not None and hfov_deg is not None):
+        third_person = overlay_policy_trajectory(
+            third_person, policy_waypoints, robot_pose, camera_pose, hfov_deg,
+            robot_height, commanded_points,
+        )
     return ModernVideoSample(
         pov_jpeg=_encode_jpeg(pov),
         third_person_jpeg=None if third_person is None else _encode_jpeg(third_person),

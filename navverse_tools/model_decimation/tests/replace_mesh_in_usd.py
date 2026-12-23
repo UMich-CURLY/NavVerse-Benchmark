@@ -1,7 +1,6 @@
 # Usage: python tests/replace_mesh_in_usd.py
 
 ## Author: Po-Hsun Chang
-## Contact: pohsun@umich.edu
 
 import os
 import sys

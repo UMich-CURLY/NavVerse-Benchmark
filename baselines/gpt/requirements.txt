@@ -1,4 +1,5 @@
 openai-codex==0.156.1
+boto3
 fastapi
 uvicorn
 python-multipart

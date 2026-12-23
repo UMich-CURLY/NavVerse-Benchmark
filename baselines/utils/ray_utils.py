@@ -78,6 +78,9 @@ class RayTaskQueue:
     def get_tasks(self, worker_id, max_tasks, last_scene_id=None):
         return ray.get(self._actor.get_tasks.remote(worker_id, max_tasks, last_scene_id))
 
+    def claim_next(self, worker_id, scene_id):
+        return ray.get(self._actor.claim_next.remote(worker_id, scene_id))
+
     def assign_task(self, worker_id, task):
         return ray.get(self._actor.assign_task.remote(worker_id, task))
 
@@ -95,6 +98,9 @@ class RayTaskQueue:
 
     def empty(self):
         return ray.get(self._actor.empty.remote())
+
+    def has_work_for(self, worker_id):
+        return ray.get(self._actor.has_work_for.remote(worker_id))
 
 
 @ray.remote(num_cpus=0)

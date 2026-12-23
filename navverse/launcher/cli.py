@@ -9,8 +9,14 @@ from pathlib import Path
 from typing import Any
 
 from .backends import render_command, run_backend
-from .config import BACKENDS, DEFAULT_BENCHMARK_PRESET, TASKS, base_config
-from .discovery import discover_splits
+from .config import (
+    BACKENDS,
+    DEFAULT_BENCHMARK_PRESET,
+    DEFAULT_KEYBOARD_TEST_EPISODE_LABEL,
+    TASKS,
+    base_config,
+)
+from .discovery import discover_episode_browser_groups, discover_splits
 from .tasks import build_task
 
 
@@ -18,6 +24,7 @@ TASK_DESCRIPTIONS = {
     "setup": "create the NavVerse conda environment",
     "download": "download and verify the public dataset",
     "build": "build the warmed NavVerse Docker image",
+    "keyboard-test": "test one episode with the GUI and keyboard",
     "benchmark": "run a benchmark preset",
 }
 
@@ -28,14 +35,120 @@ def _list_presets() -> list[dict[str, Any]]:
     return list_presets()
 
 
+def _keyboard_menu(
+    message: str,
+    choices: list[tuple[str, str]],
+    pointed_at: int,
+    selected: set[str],
+    multiple: bool,
+) -> str | list[str]:
+    from prompt_toolkit.application import Application
+    from prompt_toolkit.formatted_text import FormattedText
+    from prompt_toolkit.key_binding import KeyBindings
+    from prompt_toolkit.keys import Keys
+    from prompt_toolkit.layout import Layout
+    from prompt_toolkit.layout.containers import Window
+    from prompt_toolkit.layout.controls import FormattedTextControl
+    from prompt_toolkit.styles import Style
+
+    if not choices:
+        return [] if multiple else ""
+    cursor = [pointed_at % len(choices)]
+
+    def get_tokens():
+        return FormattedText(
+            _menu_tokens(message, choices, cursor[0], selected, multiple)
+        )
+
+    bindings = KeyBindings()
+
+    @bindings.add("up")
+    def move_up(event):
+        cursor[0] = (cursor[0] - 1) % len(choices)
+
+    @bindings.add("down")
+    def move_down(event):
+        cursor[0] = (cursor[0] + 1) % len(choices)
+
+    if multiple:
+
+        @bindings.add(" ")
+        def toggle(event):
+            value = choices[cursor[0]][0]
+            if value in selected:
+                selected.remove(value)
+            else:
+                selected.add(value)
+
+    @bindings.add("enter")
+    def confirm(event):
+        if multiple:
+            result = [value for value, _ in choices if value in selected]
+        else:
+            result = choices[cursor[0]][0]
+        event.app.exit(result=result)
+
+    @bindings.add(Keys.ControlC, eager=True)
+    def abort(event):
+        event.app.exit(exception=KeyboardInterrupt)
+
+    application = Application(
+        layout=Layout(
+            Window(
+                FormattedTextControl(get_tokens),
+                always_hide_cursor=True,
+            )
+        ),
+        key_bindings=bindings,
+        style=Style.from_dict(
+            {
+                "qmark": "fg:#5f819d",
+                "question": "bold",
+                "instruction": "fg:#888888",
+                "highlighted": "fg:#111827 bg:#ffffff bold",
+            }
+        ),
+        full_screen=False,
+        mouse_support=False,
+    )
+    return application.run()
+
+
+def _menu_tokens(
+    message: str,
+    choices: list[tuple[str, str]],
+    pointed_at: int,
+    selected: set[str],
+    multiple: bool,
+) -> list[tuple[str, str]]:
+    toggle_hint = ", Space toggles" if multiple else ""
+    tokens = [
+        ("class:qmark", "?"),
+        ("class:question", f" {message} "),
+        ("class:instruction", f"(↑/↓ move{toggle_hint}, Enter confirms)\n"),
+    ]
+    for index, (value, label) in enumerate(choices):
+        current = index == pointed_at
+        pointer = "»" if current else " "
+        style = "class:highlighted" if current else "class:text"
+        if multiple:
+            checked = "✓" if value in selected else " "
+            label = f"[{checked}] {label}"
+        tokens.append((style, f"{pointer} {label}\n"))
+    return tokens
+
+
 def _select(message: str, choices: list[str], default: str | None = None) -> str:
     try:
-        import questionary
-
-        answer = questionary.select(message, choices=choices, default=default).ask()
-        if answer is None:
-            raise KeyboardInterrupt
-        return answer or default or choices[0]
+        index = choices.index(default) if default in choices else 0
+        answer = _keyboard_menu(
+            message,
+            [(choice, choice) for choice in choices],
+            index,
+            set(),
+            multiple=False,
+        )
+        return str(answer)
     except ImportError:
         print(message)
         for index, choice in enumerate(choices, 1):
@@ -56,6 +169,16 @@ def _text(message: str, default: str = "") -> str:
     except ImportError:
         suffix = f" [{default}]" if default else ""
         return input(f"{message}{suffix}: ").strip() or default
+
+
+def _browse_episode_label(episode_folder: str) -> str:
+    groups = discover_episode_browser_groups(episode_folder)
+    if not groups:
+        raise ValueError(f"No episodes found in {Path(episode_folder).expanduser()}")
+    family = _select("Dataset family", list(groups))
+    scenes = groups[family]
+    scene = _select("Scene", list(scenes))
+    return _select("Episode", scenes[scene])
 
 
 def _available_gpus() -> list[tuple[str, str]]:
@@ -87,40 +210,19 @@ def _checkbox(
     default: list[str],
 ) -> list[str]:
     try:
-        import questionary
-        from questionary.prompts import common as questionary_common
-
-        previous_indicators = (
-            questionary_common.INDICATOR_SELECTED,
-            questionary_common.INDICATOR_UNSELECTED,
+        answer = _keyboard_menu(
+            message,
+            choices,
+            0,
+            set(default),
+            multiple=True,
         )
-        questionary_common.INDICATOR_SELECTED = "[✓]"
-        questionary_common.INDICATOR_UNSELECTED = "[ ]"
-        try:
-            answer = questionary.checkbox(
-                message,
-                choices=[
-                    questionary.Choice(
-                        title=f"{value} — {label}",
-                        value=value,
-                        checked=value in default,
-                    )
-                    for value, label in choices
-                ],
-                instruction="(Space toggles, Enter confirms)",
-            ).ask()
-        finally:
-            (
-                questionary_common.INDICATOR_SELECTED,
-                questionary_common.INDICATOR_UNSELECTED,
-            ) = previous_indicators
-        if answer is None:
-            raise KeyboardInterrupt
         return list(answer)
     except ImportError:
         print(f"{message} (comma-separated ids; blank keeps all)")
         for value, label in choices:
-            print(f"  [✓] {value} — {label}")
+            marker = "✓" if value in default else " "
+            print(f"  [{marker}] {value} — {label}")
         answer = input("> ").strip()
         if not answer:
             return default
@@ -130,7 +232,6 @@ def _checkbox(
         if unknown:
             raise ValueError(f"Unknown GPU ids: {', '.join(unknown)}")
         return selected
-
 
 def _confirm(message: str, default: bool = True) -> bool:
     try:
@@ -190,6 +291,30 @@ def _parser() -> argparse.ArgumentParser:
     build_parser.add_argument("--image", default="umich-curly/navverse:latest")
     _add_common(build_parser)
 
+    keyboard_test_parser = subparsers.add_parser(
+        "keyboard-test", help=TASK_DESCRIPTIONS["keyboard-test"]
+    )
+    keyboard_test_parser.add_argument(
+        "--episode-label",
+        default=DEFAULT_KEYBOARD_TEST_EPISODE_LABEL,
+        help="episode label (default: %(default)s)",
+    )
+    keyboard_test_parser.add_argument("--episode-folder")
+    keyboard_test_parser.add_argument("--scene-folder")
+    keyboard_test_parser.add_argument(
+        "--robot-name",
+        choices=["turtlebot", "spot", "tidybot", "cylinder", "drone"],
+        default="spot",
+    )
+    keyboard_test_parser.add_argument(
+        "--task-type",
+        choices=["objnav", "vln", "locnav", "placenav"],
+        default="objnav",
+    )
+    keyboard_test_parser.add_argument("--gui-max-fps", type=float, default=30.0)
+    keyboard_test_parser.add_argument("--conda-env", default="navverse")
+    _add_common(keyboard_test_parser)
+
     benchmark_parser = subparsers.add_parser("benchmark", help=TASK_DESCRIPTIONS["benchmark"])
     source = benchmark_parser.add_mutually_exclusive_group()
     source.add_argument("--preset")
@@ -228,6 +353,34 @@ def _interactive_argv() -> list[str]:
         return [*argv, "--output-dir", output_dir]
     if task == "build":
         return [task, "--image", _text("Docker image tag", "umich-curly/navverse:latest")]
+    if task == "keyboard-test":
+        defaults = base_config("keyboard-test")["inputs"]
+        episode_folder = _text("Episode folder", defaults["episode_folder"])
+        scene_folder = _text("Scene folder", defaults["scene_folder"])
+        episode_label = _text(
+            "Episode label (blank to browse by dataset and scene)"
+        ) or _browse_episode_label(episode_folder)
+        robot_name = _select(
+            "Robot embodiment",
+            ["turtlebot", "spot", "tidybot", "cylinder", "drone"],
+            "spot",
+        )
+        task_type = _select(
+            "Episode task type", ["objnav", "placenav", "vln", "locnav"], "objnav"
+        )
+        return [
+            task,
+            "--episode-label",
+            episode_label,
+            "--episode-folder",
+            episode_folder,
+            "--scene-folder",
+            scene_folder,
+            "--robot-name",
+            robot_name,
+            "--task-type",
+            task_type,
+        ]
 
     presets = _list_presets()
     labels = [f"{item['name']} — {item.get('description', '')}" for item in presets]
@@ -252,6 +405,8 @@ def _interactive_argv() -> list[str]:
                 for item in splits
             ]
             preset_split = str(preset_arguments.get("episode_labels") or "")
+            if ":" in preset_split:
+                split_labels.insert(0, f"{preset_split} — preset episodes")
             split_default = next(
                 (label for label in split_labels if label.startswith(f"{preset_split} —")),
                 split_labels[0],
@@ -288,6 +443,20 @@ def _config_from_args(args: argparse.Namespace, extra_args: list[str]) -> dict[s
         }
     elif args.task == "build":
         config["execution"]["image"] = args.image
+    elif args.task == "keyboard-test":
+        config["keyboard_test"] = {
+            "episode_label": args.episode_label,
+            "episode_folder": args.episode_folder,
+            "scene_folder": args.scene_folder,
+            "robot_name": args.robot_name,
+            "task_type": args.task_type,
+            "gui_max_fps": args.gui_max_fps,
+            "conda_env": args.conda_env,
+        }
+        if args.episode_folder:
+            config["inputs"]["episode_folder"] = args.episode_folder
+        if args.scene_folder:
+            config["inputs"]["scene_folder"] = args.scene_folder
     else:
         config["execution"].update(
             backend=args.backend,
@@ -396,6 +565,11 @@ def main(argv: list[str] | None = None) -> int:
     if isinstance(invocation, int):
         return invocation
     args, extra_args, interactive = invocation
+    if args.task == "keyboard-test" and extra_args:
+        parser.error(
+            "keyboard-test does not forward arbitrary arguments; use its explicit options "
+            "so GUI and no-agent behavior stay enforced"
+        )
 
     config = _config_from_args(args, extra_args)
     task = build_task(config)

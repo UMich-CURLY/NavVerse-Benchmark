@@ -1,4 +1,4 @@
-"""HTTP action server for GPT models through the Codex Python SDK."""
+"""HTTP action server for GPT models through Codex or Amazon Bedrock."""
 
 from __future__ import annotations
 
@@ -15,23 +15,41 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from baselines.gpt.policy import GPTPolicy, ACTIONS  # noqa: E402
+from baselines.gpt.policy import ACTIONS, GPTPolicy  # noqa: E402
 
 
 def create_app(args: argparse.Namespace) -> FastAPI:
-    policy = GPTPolicy(
-        model=args.checkpoint,
-        reasoning_effort=args.reasoning_effort,
-        stop_range_m=args.stop_range_m,
-        max_steps=args.max_steps,
-        compact_at_fraction=args.compact_at_fraction,
-    )
+    policy_kwargs = {
+        "model": args.checkpoint,
+        "reasoning_effort": args.reasoning_effort,
+        "stop_range_m": args.stop_range_m,
+        "max_steps": args.max_steps,
+        "compact_at_fraction": args.compact_at_fraction,
+    }
+    if args.provider == "bedrock":
+        from baselines.gpt.bedrock_policy import BedrockGPTPolicy
+
+        policy = BedrockGPTPolicy(
+            **policy_kwargs,
+            region=args.bedrock_region,
+            profile=args.bedrock_profile,
+            endpoint=args.bedrock_endpoint,
+            route=args.bedrock_route,
+        )
+    else:
+        policy = GPTPolicy(**policy_kwargs)
     app = FastAPI(title="NavVerse GPT action server")
     current_instruction = ""
 
     @app.get("/health")
     def health():
-        return {"status": "ok", "model": policy.model, "runtime": "codex"}
+        result = {"status": "ok", "model": policy.model, "runtime": policy.runtime}
+        if args.provider == "bedrock":
+            result.update({
+                "bedrock_model": policy.bedrock_model,
+                "prompt_cache_mode": policy.prompt_cache_mode,
+            })
+        return result
 
     @app.post("/act")
     def act(
@@ -61,10 +79,15 @@ def create_app(args: argparse.Namespace) -> FastAPI:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint", default="gpt-6-astra")
+    parser.add_argument("--provider", choices=["codex", "bedrock"], default="codex")
     parser.add_argument("--reasoning-effort", default="low")
     parser.add_argument("--stop-range-m", type=float, default=1.6)
     parser.add_argument("--max-steps", type=int, default=500)
     parser.add_argument("--compact-at-fraction", type=float, default=0.70)
+    parser.add_argument("--bedrock-region", default="us-west-2")
+    parser.add_argument("--bedrock-profile", default="")
+    parser.add_argument("--bedrock-endpoint", default="")
+    parser.add_argument("--bedrock-route", choices=["runtime", "mantle"], default="runtime")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8300)
     args = parser.parse_args()

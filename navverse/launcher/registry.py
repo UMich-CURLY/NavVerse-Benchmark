@@ -41,6 +41,7 @@ class AgentSpec:
 
 AGENT_REGISTRY: dict[str, AgentSpec] = {
     "Dummy": AgentSpec("Dummy", "Deterministic action smoke-test agent.", "baselines.dummy.dummy_agent:DummyAgent", "navverse", 1, 20),
+    "Example": AgentSpec("Example", "Minimal agent to copy for a new policy.", "baselines.example.example_agent:ExampleAgent", "navverse", 1, 20),
     "Oracle": AgentSpec("Oracle", "Reference-path waypoint oracle.", "baselines.oracle.oracle_agent:OracleAgent", "navverse", 1, 20),
     "OracleDiscreteAction": AgentSpec("OracleDiscreteAction", "Reference-path oracle using discrete actions.", "baselines.oracle.oracle_discrete_action_agent:OracleDiscreteActionAgent", "navverse", 1, 20),
     "UniNaVid": AgentSpec(
@@ -70,6 +71,13 @@ AGENT_REGISTRY: dict[str, AgentSpec] = {
         "GPT", "GPT navigation via the Codex runtime.",
         "baselines.gpt.gpt_agent:GPTAgent", "navverse", 1, 20,
         required_paths=("baselines/gpt/serve_gpt.py",),
+        defaults={"primary_camera": "pov", "mapping_cameras": "pov"},
+    ),
+    "SGImagineNav": AgentSpec(
+        "SGImagineNav", "SG-VLN RGB-D mapping and scene-graph planning baseline.",
+        "baselines.sg_vln.sg_vln_agent:SGImagineNavAgent", "navverse", 25, 20,
+        supported_tasks=("objnav", "placenav"),
+        required_paths=("baselines/sg_vln/sg_vln_agent.py",),
         defaults={"primary_camera": "pov", "mapping_cameras": "pov"},
     ),
     "PoliFormer": AgentSpec(
@@ -106,6 +114,8 @@ def instantiate_agent(
     foxglove_log_queue: Any = None,
 ):
     agent_class = load_agent_class(name)
+    if name == "SGImagineNav":
+        return agent_class(args, evaluation_over, step_data_queue, foxglove_log_queue)
     if name == "PoliFormer":
         return agent_class(args, foxglove_log_queue)
     return agent_class(args)

@@ -20,6 +20,7 @@ from arguments import get_args
 from evaluation_worker import EvaluationWorker
 from main_remote import foxglove_vis_thread_func
 from preset_config import list_presets, resolve_preset_argv
+from baselines.multi_env import envs_per_sim, validate_envs_per_sim
 from navverse.episode import VLNEpisode, load_episode_set
 from navverse.launcher.config import base_config
 from navverse.launcher.discovery import get_split, resolve_split_episode_folder
@@ -376,6 +377,8 @@ class SimWorker:
                     str(self.eval_args.sim_timed_trajectory_dt),
                 ]
             )
+        if envs_per_sim(self.args) > 1:
+            cmd.extend(["--num_envs", str(envs_per_sim(self.args))])
         if self.eval_args.controlled_terrain_manifest:
             cmd.extend(
                 [
@@ -463,6 +466,37 @@ class SimWorker:
                 self._record_sim_response()
                 send_message("EPISODE", {"episode_label": task["episode_label"]}, self.host, self.sim_port)
                 return {"started_new_process": False, "sim_port": self.sim_port}
+
+    def ensure_batch(self, tasks):
+        if not tasks or any(task["scene_id"] != tasks[0]["scene_id"] for task in tasks):
+            raise ValueError("Evaluation batch must contain one scene")
+        first = tasks[0]
+        if self.current_task is None or first["scene_id"] != self.current_task["scene_id"]:
+            self.ensure_episode(first)
+        elif self.process is None or self.process.poll() is not None:
+            self.ensure_episode(first)
+        deadline = time.monotonic() + DEFAULT_EPISODE_TIMEOUT_S
+        while time.monotonic() < deadline:
+            if self.process.poll() is not None:
+                raise RuntimeError("Simulator exited while preparing an evaluation batch")
+            try:
+                payload = request_data(self.host, self.sim_port, request_type="GET_SIM_STATE")
+                if payload.get("sim_state") in {"running", "terminated"}:
+                    break
+            except (OSError, EOFError):
+                pass
+            time.sleep(.1)
+        else:
+            raise TimeoutError("Simulator was not ready for an evaluation batch")
+        self.current_task = first
+        labels = [task["episode_label"] for task in tasks]
+        send_message(
+            "EPISODE_BATCH",
+            {"episode_labels": labels, "independent": True},
+            self.host, self.sim_port,
+        )
+        self._record_sim_response()
+        return {"sim_port": self.sim_port, "episode_labels": labels}
 
     def get_process_status(self):
         process_alive = self.process is not None and self.process.poll() is None
@@ -883,6 +917,18 @@ class BenchmarkManager:
         self.logger.step(f"worker={worker_id} ensure_episode episode={task['episode_label']}")
         return ray.get(sim_worker.ensure_episode.remote(task))
 
+    def ensure_worker_batch(self, worker_id, tasks):
+        sim_worker = self.sim_workers.get(worker_id)
+        if sim_worker is None:
+            raise RuntimeError(f"Sim worker {worker_id} is not available")
+        with self.state_lock:
+            self._set_worker_state_locked(
+                worker_id, assigned_episode=tasks[0]["episode_label"],
+                scene_id=tasks[0]["scene_id"], sim_status="loading",
+                last_message=f"dispatch batch {[task['episode_label'] for task in tasks]}",
+            )
+        return ray.get(sim_worker.ensure_batch.remote(tasks))
+
     def _start_worker_pair(self, worker_layout, initial_task=None, wait_for_sim_ready=False):
         if initial_task is None:
             initial_task = self.task_queue.reserve_task(worker_layout.worker_id)
@@ -994,30 +1040,17 @@ class BenchmarkManager:
         self.active_worker_ids.discard(worker_id)
 
     def _restart_worker_pair(self, worker_id, reason):
-        task_queue_empty = self.task_queue.empty()
-        current_task = None
-        sim_worker = self.sim_workers.get(worker_id)
-        if sim_worker is not None:
-            try:
-                current_task = ray.get(sim_worker.get_process_status.remote(), timeout=5.0).get("current_task")
-            except Exception:
-                current_task = None
+        has_work = self.task_queue.has_work_for(worker_id)
         with self.state_lock:
             state = self.worker_states[worker_id]
-            if current_task is None and state.assigned_episode is not None:
-                current_task = {
-                    "episode_label": state.assigned_episode,
-                    "scene_id": state.scene_id or "_".join(state.assigned_episode.split("_")[:-1]),
-                    "episode_id": state.assigned_episode.split("_")[-1],
-                }
-            if task_queue_empty and state.agent_status == "finished":
+            if not has_work and state.agent_status == "finished":
                 self.logger.info(f"[Worker {worker_id}] finished normally with no remaining tasks; skipping restart.")
                 return False
             restart_count = state.restart_count + 1
         self.logger.warning(f"[Worker {worker_id}] restarting pair due to: {reason}")
-        if current_task is not None:
-            self.task_queue.release_task(worker_id, current_task.get("episode_label"))
-            self.task_queue.requeue_task(current_task, front=True)
+        unfinished = self.task_queue.release_tasks(worker_id)
+        for task in reversed(unfinished):
+            self.task_queue.requeue_task(task, front=True)
         old_layout = self.worker_layouts[worker_id]
         self._cleanup_worker_pair(worker_id)
         new_port = self._reserve_new_sim_port(worker_id)
@@ -1115,9 +1148,9 @@ class BenchmarkManager:
         if state.agent_status != "finished":
             return False
 
-        task_queue_empty = self.task_queue.empty()
+        has_work = self.task_queue.has_work_for(worker_id)
         self._cleanup_worker_pair(worker_id)
-        if task_queue_empty:
+        if not has_work:
             self.logger.info(f"[Worker {worker_id}] completed all work.")
             return True
         self._restart_worker_pair(worker_id, "agent finished early while tasks remain")
@@ -1280,7 +1313,7 @@ class BenchmarkManager:
             self._cleanup_worker_pair(worker_id)
 
         if self.agent_runtime_manager is not None:
-            cleaned = best_effort_remote_call(self.logger, self.agent_runtime_manager, "shutdown", timeout_s=5.0)
+            cleaned = best_effort_remote_call(self.logger, self.agent_runtime_manager, "shutdown", timeout_s=300.0)
             if not cleaned:
                 best_effort_kill(self.logger, self.agent_runtime_manager, "agent_runtime_manager")
 
@@ -1399,7 +1432,8 @@ def build_eval_parser():
 
 def resolve_requested_episode_split(eval_args, project_args):
     selector = str(project_args.episode_labels or "")
-    if not selector or selector == "all" or "," in selector:
+    names_split = ":" in selector  # split:label[,label]
+    if not selector or ("," in selector and not names_split):
         return
     episode_folder = Path(eval_args.episode_folder).expanduser()
     if not episode_folder.is_absolute():
@@ -1409,19 +1443,27 @@ def resolve_requested_episode_split(eval_args, project_args):
     try:
         split = get_split(episode_folder, selector)
     except ValueError:
+        if names_split:
+            raise
         return
     if not split.valid:
         raise ValueError(f"Invalid split {split.name!r}: {split.errors + split.missing_labels[:5]}")
     runtime_folder = resolve_split_episode_folder(episode_folder, split)
+    if split.scene_folder is not None:
+        eval_args.scene_folder = str(split.scene_folder)
+        project_args.scene_folder = str(split.scene_folder)
     if runtime_folder != episode_folder.resolve():
         eval_args.episode_folder = str(runtime_folder)
         project_args.episode_folder = str(runtime_folder)
+    if runtime_folder != episode_folder.resolve() or names_split:
         project_args.episode_labels = ",".join(split.labels)
         print(f"Resolved split {split.name!r} to isolated episode folder {runtime_folder}")
 
 
 def apply_eval_args_to_project_args(project_args, eval_args, visible_devices):
     project_args.port = eval_args.port
+    project_args.episode_folder = eval_args.episode_folder
+    project_args.scene_folder = eval_args.scene_folder
     project_args.cuda_visible_devices = visible_devices
     project_args.wandb = eval_args.wandb
     project_args.wandb_project = eval_args.wandb_project
@@ -1503,6 +1545,10 @@ def main(argv=None):
     visible_devices = apply_requested_cuda_visible_devices(eval_args)
 
     project_args, _ = get_args(resolved_argv)
+    # PoliFormer parses its own options from the remaining arguments.
+    if unknown and project_args.agent != "PoliFormer":
+        parser.error(f"unrecognized arguments: {' '.join(unknown)}")
+    validate_envs_per_sim(eval_args, project_args)
     agent_spec = AGENT_REGISTRY.get(str(project_args.agent))
     if agent_spec and agent_spec.validation_warning:
         print(f"WARNING: {agent_spec.validation_warning}", file=sys.stderr, flush=True)
@@ -1522,12 +1568,13 @@ def main(argv=None):
     except Exception as exc:
         logger.error(f"Error during execution: {exc}", exc_info=True)
         logger.step(f"exception {type(exc).__name__}")
+        raise
     finally:
         logger.info("[Main] Cleaning up...")
         logger.step("cleanup_begin")
         if ray.is_initialized():
             if manager is not None:
-                cleaned = best_effort_remote_call(logger, manager, "shutdown", timeout_s=10.0)
+                cleaned = best_effort_remote_call(logger, manager, "shutdown", timeout_s=330.0)
                 if not cleaned:
                     best_effort_kill(logger, manager, "benchmark_manager")
             ray.shutdown()

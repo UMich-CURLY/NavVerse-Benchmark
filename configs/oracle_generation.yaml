@@ -1,0 +1,25 @@
+defaults:
+- default
+- _self_
+
+astar:
+  execution:
+    start_settle_frames: 0
+    command_ramp_frames: 0
+
+waypoint_follower:
+  profiles:
+    task_generation:
+      max_vel: [2.0, 0.35, 1.8]
+      min_vel: [0.25, 0.0, 0.25]
+      final_min_vel: [0.25, 0.0, 0.25]
+      kp: [3.0, 0.6, 2.5]
+      kd: [0.0, 0.0, 0.0]
+      arrive_dist: 0.25
+      arrive_yaw_deg: 90.0
+      term_dist: 0.45
+      term_yaw_deg: 90.0
+      lookahead_distance: 0.8
+      prefer_forward: true
+      lateral_deadband: 0.0
+      lateral_turn_damping_yaw_deg: 0.0

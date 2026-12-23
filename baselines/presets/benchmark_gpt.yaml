@@ -3,7 +3,7 @@ launcher:
   conda_env: navverse
 arguments:
   backend: isaac
-  episode_labels: test
+  episode_labels: benchmark500
   instruction_type: target
   agent: GPT
   exp_name: gpt
