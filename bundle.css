@@ -181,6 +181,14 @@ a {
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+.hero-event p + span {
+  margin-top: 10px;
+}
+.hero-event a {
+  color: #365b7e;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .hero-event h2 {
   margin: 0;
   color: #26384a;
@@ -1379,6 +1387,12 @@ a {
   color: #365b7e;
   font-size: 15px;
   font-weight: 800;
+}
+.leaderboard-benchmark-note {
+  margin: 0 14px 14px;
+  color: #526174;
+  font-size: 13px;
+  line-height: 1.5;
 }
 .leaderboard-metric-note {
   margin: 4px 14px 0;

@@ -21720,6 +21720,147 @@ var NavVerseSite = (() => {
 
   // src/main.tsx
   var import_react = __toESM(require_react(), 1);
+
+  // src/test500Results.ts
+  var test500Rows = [
+    {
+      task: "ObjNav",
+      method: "GPT-6.3 Astra",
+      category: "Agentic",
+      all: { sr: 62.8, osr: 68.8, spl: 33.31 },
+      indoor: { sr: 65, osr: 71.25, spl: 30.35 },
+      outdoor: { sr: 77.78, osr: 86.67, spl: 56.71 },
+      indoorToOutdoor: { sr: 40, osr: 42.22, spl: 20.43 }
+    },
+    {
+      task: "PlaceNav",
+      method: "GPT-6.3 Astra",
+      category: "Agentic",
+      all: { sr: 56.8, osr: 57.6, spl: 34.38 },
+      indoor: { sr: null, osr: null, spl: null },
+      outdoor: { sr: 75.65, osr: 77.39, spl: 48.15 },
+      indoorToOutdoor: { sr: 40.74, osr: 40.74, spl: 22.66 }
+    },
+    {
+      task: "ObjNav",
+      method: "Qwen4-35B-A3B",
+      category: "Agentic",
+      all: { sr: 39.2, osr: 52, spl: 17.18 },
+      indoor: { sr: 44.38, osr: 58.75, spl: 16.35 },
+      outdoor: { sr: 44.44, osr: 55.56, spl: 29.38 },
+      indoorToOutdoor: { sr: 15.56, osr: 24.44, spl: 7.95 }
+    },
+    {
+      task: "PlaceNav",
+      method: "Qwen4-35B-A3B",
+      category: "Agentic",
+      all: { sr: 30, osr: 32.4, spl: 17.29 },
+      indoor: { sr: null, osr: null, spl: null },
+      outdoor: { sr: 42.61, osr: 44.35, spl: 23.64 },
+      indoorToOutdoor: { sr: 19.26, osr: 22.22, spl: 11.88 }
+    },
+    {
+      task: "ObjNav",
+      method: "LongNav-R1",
+      category: "VLA-RL",
+      all: { sr: 39.2, osr: 53.2, spl: 15.48 },
+      indoor: { sr: 46.88, osr: 61.88, spl: 16.64 },
+      outdoor: { sr: 33.33, osr: 51.11, spl: 18.28 },
+      indoorToOutdoor: { sr: 17.78, osr: 24.44, spl: 8.59 }
+    },
+    {
+      task: "PlaceNav",
+      method: "LongNav-R1",
+      category: "VLA-RL",
+      all: { sr: 15.6, osr: 29.6, spl: 4.89 },
+      indoor: { sr: null, osr: null, spl: null },
+      outdoor: { sr: 15.65, osr: 30.43, spl: 4.14 },
+      indoorToOutdoor: { sr: 15.56, osr: 28.89, spl: 5.52 }
+    },
+    {
+      task: "ObjNav",
+      method: "UniNaVid",
+      category: "VLA",
+      all: { sr: 20, osr: 30, spl: 6.19 },
+      indoor: { sr: 25.62, osr: 36.25, spl: 6.46 },
+      outdoor: { sr: 15.56, osr: 24.44, spl: 8.38 },
+      indoorToOutdoor: { sr: 4.44, osr: 13.33, spl: 3.02 }
+    },
+    {
+      task: "PlaceNav",
+      method: "UniNaVid",
+      category: "VLA",
+      all: { sr: 7.6, osr: 9.2, spl: 4.95 },
+      indoor: { sr: null, osr: null, spl: null },
+      outdoor: { sr: 10.43, osr: 13.04, spl: 6.33 },
+      indoorToOutdoor: { sr: 5.19, osr: 5.93, spl: 3.77 }
+    },
+    {
+      task: "ObjNav",
+      method: "PoliFormer",
+      category: "RL",
+      all: { sr: 8.8, osr: 32.8, spl: 2.47 },
+      indoor: { sr: 13.12, osr: 48.75, spl: 3.83 },
+      outdoor: { sr: 2.22, osr: 6.67, spl: 0.1 },
+      indoorToOutdoor: { sr: 0, osr: 2.22, spl: 0 }
+    },
+    {
+      task: "PlaceNav",
+      method: "PoliFormer",
+      category: "RL",
+      all: { sr: 0.8, osr: 4, spl: 0.05 },
+      indoor: { sr: null, osr: null, spl: null },
+      outdoor: { sr: 0.87, osr: 4.35, spl: 0.05 },
+      indoorToOutdoor: { sr: 0.74, osr: 3.7, spl: 0.05 }
+    },
+    {
+      task: "ObjNav",
+      method: "SGImagineNav",
+      category: "Modular",
+      all: { sr: 7.2, osr: 31.2, spl: 1.92 },
+      indoor: { sr: 6.25, osr: 41.25, spl: 1.59 },
+      outdoor: { sr: 11.11, osr: 17.78, spl: 2.12 },
+      indoorToOutdoor: { sr: 6.67, osr: 8.89, spl: 2.9 }
+    },
+    {
+      task: "PlaceNav",
+      method: "SGImagineNav",
+      category: "Modular",
+      all: { sr: 0, osr: 8.8, spl: 0 },
+      indoor: { sr: null, osr: null, spl: null },
+      outdoor: { sr: 0, osr: 16.52, spl: 0 },
+      indoorToOutdoor: { sr: 0, osr: 2.22, spl: 0 }
+    },
+    {
+      task: "VLN",
+      method: "StreamVLN",
+      category: "VLA",
+      all: { sr: 12.2, osr: 19.2, spl: 7.59 },
+      indoor: { sr: 21.88, osr: 25.62, spl: 12.32 },
+      outdoor: { sr: 8.12, osr: 21.88, spl: 6.09 },
+      indoorToOutdoor: { sr: 7.22, osr: 11.11, spl: 4.73 }
+    },
+    {
+      task: "VLN",
+      method: "UniNaVid",
+      category: "VLA",
+      all: { sr: 6.8, osr: 15.4, spl: 1.83 },
+      indoor: { sr: 6.88, osr: 25.62, spl: 1.52 },
+      outdoor: { sr: 10.62, osr: 13.75, spl: 3.37 },
+      indoorToOutdoor: { sr: 3.33, osr: 7.78, spl: 0.72 }
+    },
+    {
+      task: "VLN",
+      method: "InternVLA-N1",
+      category: "VLA",
+      all: { sr: 5.2, osr: 9.6, spl: 1.78 },
+      indoor: { sr: 9.38, osr: 13.75, spl: 3.11 },
+      outdoor: { sr: 5, osr: 12.5, spl: 1.36 },
+      indoorToOutdoor: { sr: 1.67, osr: 3.33, spl: 0.96 }
+    }
+  ];
+
+  // src/main.tsx
   var import_client = __toESM(require_client(), 1);
 
   // src/remotion-web/metricStoryboardData.ts
@@ -27459,11 +27600,11 @@ var NavVerseSite = (() => {
   var resultSubmissionBody = [
     "## Method and model version",
     "",
-    "## Task and scene split",
+    "## Benchmark (Test500 or Test450), task and scene split",
     "",
     "## Evaluation configuration and episode count",
     "",
-    "## Metrics (SR, SPL, CR, ADO, NSR, CE)",
+    "## Metrics (Test500: SR, OSR, SPL; Test450: SR, SPL, CR, ADO, NSR, CE)",
     "",
     "## Logs, videos, or result artifact URL",
     "",
@@ -27682,6 +27823,18 @@ var NavVerseSite = (() => {
       indoorToOutdoor: { sr: 3.33, spl: 2.21 }
     }
   ];
+  var benchmarks = {
+    test500: {
+      label: "Test500 (v1.1)",
+      rows: test500Rows,
+      note: "500 improved episodes in 25 scenes, with clearer targets and higher-quality city scenes. ObjNav and PlaceNav have 250 episodes each; VLN uses all 500 with route instructions. SPL uses each episode's recorded reference trajectory."
+    },
+    test450: {
+      label: "Test450 (v1)",
+      rows: taskSceneRows,
+      note: "The original 450-episode benchmark, with safety and efficiency diagnostics."
+    }
+  };
   var diagnosticRows = [
     ["ObjNav", "GPT-6 Astra", 0.11, 0.37, 0.48, 0.75],
     ["PlaceNav", "GPT-6 Astra", 0.2, 0.89, 0.47, 0.96],
@@ -27704,7 +27857,8 @@ var NavVerseSite = (() => {
     ["InternVLA-N1", "VLA \xB7 VLN", "Language-guided navigation model."],
     ["StreamVLN", "VLA \xB7 VLN", "Streaming vision-language navigation model."],
     ["LongNav-R1", "VLA-RL", "RL-tuned long-horizon VLA policy."],
-    ["GPT-6 Astra", "Agentic", "LLM-driven planning with tool use and closed-loop execution."]
+    ["GPT-6 / 6.3 Astra", "Agentic", "LLM-driven planning with tool use and closed-loop execution."],
+    ["Qwen4-35B-A3B", "Agentic", "Open-weight multimodal LLM choosing actions from camera images."]
   ];
   var transitionRows = [
     ["ObjNav", "PoliFormer", 46.32, 53.68, 0.89, 0.66, 5.9, 17.6, 76.5],
@@ -27859,10 +28013,10 @@ var NavVerseSite = (() => {
     ] }, step.title)) })
   ] });
   var formatCellValue = (value, metric) => {
-    if (value === null) {
+    if (value === null || value === void 0) {
       return "\u2014";
     }
-    return metric === "sr" ? `${value.toFixed(2)}%` : value.toFixed(2);
+    return metric !== "spl" ? `${value.toFixed(2)}%` : value.toFixed(2);
   };
   var MetricDirectionLegend = () => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { className: "metric-direction-legend", children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u2191" }),
@@ -27898,16 +28052,13 @@ var NavVerseSite = (() => {
     const best = direction === "lower" ? Math.min(...values) : Math.max(...values);
     return value === best;
   };
-  var isBestTaskSceneCell = (row, scene, metric) => {
+  var isBestTaskSceneCell = (rows, row, scene, metric) => {
     const value = row[scene][metric];
-    if (value === null) {
+    if (value === null || value === void 0) {
       return false;
     }
-    const taskRows = taskSceneRows.filter((candidate) => candidate.task === row.task);
-    const best = Math.max(
-      ...taskRows.map((candidate) => candidate[scene][metric]).filter((candidate) => candidate !== null)
-    );
-    return value === best;
+    const values = rows.filter((candidate) => candidate.task === row.task).map((candidate) => candidate[scene][metric]).filter((candidate) => typeof candidate === "number");
+    return value === Math.max(...values);
   };
   var MetricHeader = ({ label, fullName, direction }) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("th", { scope: "col", children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "leaderboard-metric-label", "aria-label": fullName, children: label }),
@@ -27915,6 +28066,8 @@ var NavVerseSite = (() => {
   ] });
   var leaderboardTasks = ["ObjNav", "PlaceNav", "VLN"];
   var leaderboardMethodLinks = {
+    "Qwen4-35B-A3B": "https://huggingface.co/Qwen/Qwen4-35B-A3B",
+    "GPT-6.3 Astra": "https://github.com/UMich-CURLY/NavVerse-Benchmark/tree/main/baselines/gpt",
     "GPT-6 Astra": "https://github.com/UMich-CURLY/NavVerse-Benchmark/tree/main/baselines/gpt",
     SGImagineNav: "https://arxiv.org/abs/2508.06990",
     PoliFormer: "https://github.com/allenai/poliformer",
@@ -27937,8 +28090,28 @@ var NavVerseSite = (() => {
   var Leaderboard = () => {
     const [scene, setScene] = (0, import_react.useState)("all");
     const [metric, setMetric] = (0, import_react.useState)("sr");
+    const [benchmark, setBenchmark] = (0, import_react.useState)("test500");
+    const { rows: benchmarkRows, note } = benchmarks[benchmark];
+    const isTest500 = benchmark === "test500";
     return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "leaderboard-wrap", children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "leaderboard-controls", "aria-label": "Leaderboard filters", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
+          "Benchmark",
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            "select",
+            {
+              value: benchmark,
+              onChange: (event) => {
+                const next = event.target.value;
+                setBenchmark(next);
+                if (next === "test450" && metric === "osr") {
+                  setMetric("sr");
+                }
+              },
+              children: Object.keys(benchmarks).map((key) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: key, children: benchmarks[key].label }, key))
+            }
+          )
+        ] }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
           "Scene split",
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", { value: scene, onChange: (event) => setScene(event.target.value), children: leaderboardScenes.map(([value, label]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value, children: label }, value)) })
@@ -27947,14 +28120,19 @@ var NavVerseSite = (() => {
           "Rank by",
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", { value: metric, onChange: (event) => setMetric(event.target.value), children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "sr", children: "Success rate \u2191" }),
+            isTest500 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "osr", children: "Oracle success rate \u2191" }) : null,
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "spl", children: "Success weighted by path length \u2191" })
           ] })
         ] })
       ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { className: "leaderboard-benchmark-note", children: [
+        note,
+        " Episodes and scoring differ between Test500 and Test450, so their results are not comparable."
+      ] }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { id: "leaderboard-results-scroll", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "leaderboard-task-list", children: leaderboardTasks.map((task) => {
-        const rows = taskSceneRows.filter((row) => row.task === task).sort((a, b) => {
-          const left = a[scene][metric];
-          const right = b[scene][metric];
+        const rows = benchmarkRows.filter((row) => row.task === task).sort((a, b) => {
+          const left = a[scene][metric] ?? null;
+          const right = b[scene][metric] ?? null;
           if (left === null || right === null) {
             return left === right ? 0 : left === null ? 1 : -1;
           }
@@ -27986,8 +28164,9 @@ var NavVerseSite = (() => {
                   /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { scope: "col", children: "Method" }),
                   /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { scope: "col", children: "Type" }),
                   /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MetricHeader, { label: "SR", fullName: "Success rate", direction: "higher" }),
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MetricHeader, { label: "SPL", fullName: "Success weighted by path length", direction: "higher" }),
-                  diagnosticMetricColumns.map(([key, label, fullName, direction]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MetricHeader, { label, fullName, direction }, key))
+                  isTest500 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MetricHeader, { label: "OSR", fullName: "Oracle success rate", direction: "higher" }) : null,
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MetricHeader, { label: "SPL", fullName: isTest500 ? "Success weighted by path length, reference trajectory" : "Success weighted by path length", direction: "higher" }),
+                  isTest500 ? null : diagnosticMetricColumns.map(([key, label, fullName, direction]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MetricHeader, { label, fullName, direction }, key))
                 ] }) }),
                 /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: rows.map((row, index) => {
                   const diagnostics = diagnosticRows.find(([diagnosticTask, methodName]) => diagnosticTask === row.task && methodName === row.method);
@@ -27995,9 +28174,10 @@ var NavVerseSite = (() => {
                     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: row[scene][metric] === null ? "\u2014" : index + 1 }),
                     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { scope: "row", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", { href: leaderboardMethodLinks[row.method], target: "_blank", rel: "noopener noreferrer", children: row.method }) }),
                     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: row.category }),
-                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: isBestTaskSceneCell(row, scene, "sr") ? "is-best" : "", children: formatCellValue(row[scene].sr, "sr") }),
-                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: isBestTaskSceneCell(row, scene, "spl") ? "is-best" : "", children: formatCellValue(row[scene].spl, "spl") }),
-                    diagnosticMetricColumns.map(([key]) => {
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: isBestTaskSceneCell(benchmarkRows, row, scene, "sr") ? "is-best" : "", children: formatCellValue(row[scene].sr, "sr") }),
+                    isTest500 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: isBestTaskSceneCell(benchmarkRows, row, scene, "osr") ? "is-best" : "", children: formatCellValue(row[scene].osr, "osr") }) : null,
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: isBestTaskSceneCell(benchmarkRows, row, scene, "spl") ? "is-best" : "", children: formatCellValue(row[scene].spl, "spl") }),
+                    isTest500 ? null : diagnosticMetricColumns.map(([key]) => {
                       const value = diagnostics ? diagnosticValue(diagnostics, key) : null;
                       return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: diagnostics && isBestDiagnosticCell(diagnostics, key) ? "is-best" : "", title: diagnosticNotes[`${row.task}|${row.method}|${key}`], children: value?.toFixed(2) ?? "\u2014" }, key);
                     })
@@ -28009,7 +28189,8 @@ var NavVerseSite = (() => {
         ] }) }, task);
       }) }) }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { className: "leaderboard-metric-note", children: [
-        "SR: Success rate \xB7 SPL: Success weighted by path length \xB7 CR: Collision rate \xB7 ADO: Average distance to obstacles \xB7 NSR: Navigable surface ratio \xB7 CE: Coverage efficiency. ",
+        isTest500 ? "SR: Success rate \xB7 OSR: Oracle success rate \xB7 SPL: Success weighted by path length, using the reference trajectory." : "SR: Success rate \xB7 SPL: Success weighted by path length \xB7 CR: Collision rate \xB7 ADO: Average distance to obstacles \xB7 NSR: Navigable surface ratio \xB7 CE: Coverage efficiency.",
+        " ",
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", { href: "./index.html#metrics", children: "Metric definitions" })
       ] })
     ] });
@@ -28509,6 +28690,14 @@ var NavVerseSite = (() => {
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "hero-media reveal", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HeroWall, {}) }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", { className: "hero-updates reveal", "aria-label": "NavVerse news and paper", children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "hero-event", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "December 23, 2026" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "NavVerse v1.1 and Test500" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "Test500 brings improved visual quality in the new scenes and higher-quality tasks. Qwen4-35B-A3B joins the v1.1 leaderboard." }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", { href: "./leaderboard.html", children: "See the results" }),
+                " \xB7 ",
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", { href: "https://github.com/UMich-CURLY/NavVerse-Benchmark/blob/main/docs/test500.md", target: "_blank", rel: "noreferrer", children: "Read the notes" })
+              ] }),
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "CoRL 2026" }),
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "NavVerse accepted to CoRL" }),
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "November 9, 5:00\u20136:30 PM" }),
@@ -28637,7 +28826,7 @@ var NavVerseSite = (() => {
             SectionIntro,
             {
               title: "NavVerse Leaderboard",
-              titleBadge: "v1"
+              titleBadge: "v1.1"
             }
           ),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MetricDirectionLegend, {}),
@@ -28661,7 +28850,8 @@ var NavVerseSite = (() => {
             SectionIntro,
             {
               eyebrow: "Transition diagnostics",
-              title: "Where do agents fail before and after reaching the exit?"
+              title: "Where do agents fail before and after reaching the exit?",
+              titleBadge: "Test450"
             }
           ),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MetricDirectionLegend, {}),
